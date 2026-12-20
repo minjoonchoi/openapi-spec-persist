@@ -7,7 +7,7 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
 const script = html.split('<script>')[1].split('</script>')[0]
 const boundary = script.indexOf("const modal=$('modal')")
 assert.ok(boundary > 0)
-const api = new Function(script.slice(0, boundary) + '\nreturn {parseRouteBatch,looksLikeRouteBatch,batchReady,key,validate,evaluate,fieldsWithParams,field,registrationPlan,newRegistration,mergeEndpoint,parseSpec,endpointDraft,draftPairs,controllerSamples,registrationPairs,quickPayload,checkQuickChanges,canRegisterNow}')()
+const api = new Function(script.slice(0, boundary) + '\nreturn {parseRouteBatch,looksLikeRouteBatch,batchReady,key,validate,evaluate,fieldsWithParams,field,registrationPlan,newRegistration,mergeEndpoint,parseSpec,endpointDraft,draftPairs,controllerSamples,registrationPairs,quickPayload,checkQuickChanges,canRegisterNow,draftSelection}')()
 const parse = (text, rows = []) => api.parseRouteBatch(text, rows)
 const fresh = items => items.filter(api.batchReady).map(item => item.ep)
 
@@ -192,4 +192,25 @@ test('바로 등록은 신규 엔드포인트만 허용하고 다른 변경과 �
   assert.equal(api.canRegisterNow({advanced:true},0),false)
   assert.equal(api.canRegisterNow({example:true},0),false)
   assert.equal(api.canRegisterNow({},1),false)
+})
+
+test('빠른 입력과 모드 전환에서 생략한 메서드와 명시한 메서드를 구별한다', () => {
+  const input = '/orders\nPATCH /orders/{id}\n/returns'
+  const draft = api.endpointDraft(input, 'POST', [])
+  const selected = api.draftSelection(draft)
+  for (const advanced of [false,true,false]) {
+    const pairs = api.registrationPairs(draft, [], advanced)
+    assert.deepEqual(pairs.map(p => api.key(p.next)), ['POST /orders','PATCH /orders/{id}','POST /returns'])
+    assert.deepEqual(pairs.map(p => p.x.id), [...selected])
+    assert.ok(pairs.every(p => p.next.fields.length === 0))
+  }
+})
+
+test('입력 중 순서를 바꾸거나 새 경로를 붙여도 직접 제외한 경로를 다시 선택하지 않는다', () => {
+  const previous = api.endpointDraft('/a\nPOST /b', 'GET', [])
+  previous.selected = api.draftSelection(previous)
+  previous.selected.delete(previous.rows[1].id)
+  const draft = api.endpointDraft('POST /b\nGET /a\nDELETE /b', 'GET', [])
+  const selected = api.draftSelection(draft, previous)
+  assert.deepEqual(draft.rows.filter(x => selected.has(x.id)).map(api.key), ['GET /a','DELETE /b'])
 })
