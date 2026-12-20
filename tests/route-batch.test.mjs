@@ -7,7 +7,7 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
 const script = html.split('<script>')[1].split('</script>')[0]
 const boundary = script.indexOf("const modal=$('modal')")
 assert.ok(boundary > 0)
-const api = new Function(script.slice(0, boundary) + '\nreturn {parseRouteBatch,looksLikeRouteBatch,batchReady,key,validate,evaluate,fieldsWithParams,field,registrationPlan,newRegistration,mergeEndpoint,parseSpec}')()
+const api = new Function(script.slice(0, boundary) + '\nreturn {parseRouteBatch,looksLikeRouteBatch,batchReady,key,validate,evaluate,fieldsWithParams,field,registrationPlan,newRegistration,mergeEndpoint,parseSpec,endpointDraft,draftPairs,controllerSamples}')()
 const parse = (text, rows = []) => api.parseRouteBatch(text, rows)
 const fresh = items => items.filter(api.batchReady).map(item => item.ep)
 
@@ -59,7 +59,7 @@ test('첫 필드 추가부터 경로 변수의 필수 조건을 검증한다', (
   assert.deepEqual(ep.fields, [])
 })
 
-test('단건, 코드, HTTP 요청은 일반 빠른 등록에서 처리한다', () => {
+test('단건, 코드, HTTP 요청은 여러 줄 경로로 오인하지 않는다', () => {
   for (const source of ['GET /orders/{id}', 'GET /orders HTTP/1.1\nHost: example.com',
     'curl https://example.com/orders\n-H "Accept: application/json"', '@Get("/orders")\nlist() {}',
     'GET /orders 목록\nPOST /orders 등록']) {
@@ -78,4 +78,64 @@ test('동일한 경로를 명세로 보완할 때 엔드포인트 ID를 유지�
   api.validate([merged])
   assert.equal(merged.id, ep.id)
   assert.equal(merged.fields[0].pointer, '/id')
+})
+
+const draft = (text, existing = [], method = 'GET') => api.endpointDraft(text, method, existing)
+
+test('같은 입력에서 단건과 여러 줄 모두 경로 변수 포함 필드 0개로 시작한다', () => {
+  const single = draft('PATCH /orders/:id')
+  const list = draft('/items\nGET /users\nPATCH /orders/{id}\nGG /bad', single.rows, 'POST')
+  assert.equal(single.rows[0].fields.length, 0)
+  assert.equal(list.version, '경로 목록')
+  assert.deepEqual(list.rows.map(api.key), ['POST /items','GET /users'])
+  assert.equal(list.skipped.length, 1)
+  assert.equal(list.issues[0].line, 4)
+  assert.equal(list.missing.length, 0)
+})
+
+test('모델이 없어도 초안부터 만들고 보완할 선언을 분리한다', () => {
+  const source = '@PostMapping("/orders")\nfun add(@RequestBody request: CreateOrderRequest): OrderResponse'
+  const result = draft(source)
+  assert.deepEqual(result.rows.map(api.key), ['POST /orders'])
+  assert.deepEqual(result.missing.map(t => t.model), ['CreateOrderRequest','OrderResponse'])
+  const full = draft(source + '\ndata class CreateOrderRequest(val sku: String)\ndata class OrderResponse(val id: Long)')
+  assert.equal(full.missing.length, 0)
+  assert.deepEqual(full.rows[0].fields.map(f => f.pointer), ['/sku','/id'])
+})
+
+test('프레임워크 예시와 HTTP 요청, cURL을 공통 초안으로 변환한다', () => {
+  for (const text of Object.values(api.controllerSamples)) {
+    const d = draft(text)
+    assert.ok(d.rows.length > 0)
+    api.validate(d.rows)
+  }
+  const req = draft('POST /events HTTP/1.1\nContent-Type: application/json\n\n{"message":"test"}')
+  assert.equal(req.rows[0].fields[0].pointer, '/message')
+  assert.equal(draft('curl https://example.com/items?page=2').rows[0].fields[0].pointer, '/page')
+})
+
+test('OpenAPI 원문과 JSON 파일은 동일한 초안을 만들고 동일 명세는 재등록하지 않는다', () => {
+  const text = readFileSync(new URL('../docs/openapi.json',import.meta.url),'utf8')
+  const pasted = draft(text)
+  const file = api.endpointDraft('', 'GET', [], [{name:'openapi.json',text}])
+  assert.equal(file.rows.length, 7)
+  assert.equal(pasted.spec, true)
+  assert.deepEqual(file.rows.map(api.key), pasted.rows.map(api.key))
+  assert.ok(api.draftPairs(file, pasted.rows, false).every(v => !v.diff.length))
+  assert.throws(() => draft('{"openapi":'), /JSON/)
+})
+
+test('Swagger 병합 시 기존 ID를 지키고 변수명 충돌과 삭제 후보를 구분한다', () => {
+  const text = JSON.stringify({swagger:'2.0',paths:{'/orders/{id}':{get:{responses:{200:{description:'OK'}}}}}})
+  const spec = draft(text)
+  assert.equal(spec.version,'Swagger 2.0')
+  const [old] = draft('GET /orders/{id}').rows
+  old.fields = api.fieldsWithParams(old,[api.field({pointer:'/note',sensitive:true})])
+  const [keep] = api.draftPairs(spec,[old],false)
+  assert.equal(keep.next.id,old.id)
+  assert.ok(keep.next.fields.some(f => f.sensitive))
+  assert.ok(api.draftPairs(spec,[old],true)[0].diff.some(c => c.kind === 'delete'))
+  const [conflict] = api.draftPairs(spec,draft('GET /orders/{other}').rows,false)
+  assert.ok(conflict.conflict)
+  assert.deepEqual(conflict.diff,[])
 })
