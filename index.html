@@ -512,6 +512,37 @@ dialog.guideOnly{width:min(902px,96vw)}
 .wProgress>small{max-width:45%;text-align:right}
 @media(max-width:700px){.wProgress{flex-wrap:wrap}.wProgress>small{display:block;flex-basis:100%;max-width:100%;text-align:left}}
 @media(max-width:520px){.svcIntro{flex-wrap:wrap;gap:2px}.svcIntro>.grow{flex-basis:100%}.svcIntro .plain{min-height:32px}}
+.firstLinks{justify-content:center}.batchBox{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.batchTarget{padding:12px 14px;background:#f5f6fc;border-radius:9px}
+.batchTarget .count{flex:none;color:#473ab8;background:#e9e8ff}
+.batchBox .link{height:32px;padding:0 4px;font-size:.84375rem}
+#batchText{resize:vertical;line-height:1.6;height:clamp(122px,21vh,220px);min-height:100px;white-space:pre;overflow:auto;font-size:.9375rem;margin-top:5px;tab-size:4}
+.batchTips{margin-top:4px}
+#batchPreview{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.batchCounts{background:#f7f8fc;padding:12px 14px;border-bottom:1px solid var(--line)}
+#batchStats{font-size:.875rem;font-variant-numeric:tabular-nums}
+#batchLines{max-height:clamp(135px,29vh,340px);overflow:auto;scrollbar-width:thin}
+.batchRow{display:flex;width:100%;min-height:42px;align-items:center;text-align:left;gap:12px;padding:8px 14px;border:0;border-bottom:1px solid var(--line);font-size:.875rem;cursor:pointer;white-space:normal}
+.batchRow:last-child{border-bottom:0}
+.batchRow:hover,.batchRow:focus-within{background:#f7f8ff}
+.batchRow .method{font-size:.75rem;min-width:64px}
+.batchNumber{width:26px;flex:none;text-align:right;font:400 .8125rem var(--mono);color:var(--muted)}
+.batchSkip{background:#fafafd;color:var(--muted);cursor:default;font-weight:400}
+.batchSkip small,.batchIssue .push{flex:none}
+.batchIssue{height:auto;justify-content:flex-start;color:var(--red);border-radius:0;background:#fff6f6}
+.batchIssue:focus-visible{outline-offset:-2px}
+.batchIssue .push{text-decoration:underline}
+@media(max-width:700px){
+.batchRow{gap:6px;padding:9px 8px;min-height:44px}
+.batchCounts{padding:10px}
+.batchNumber{width:21px}
+.batchRow .method{min-width:52px;font-size:.6875rem}
+#batchText{font-size:1rem}
+.batchBox{gap:10px}
+.svcButtons{gap:6px}
+.svcButtons button{padding:0 5px;font-size:.8125rem;gap:4px}
+.svcButtons button svg{display:none}
+}
 </style></head>
 <body><header><div class="top" id="top"></div></header><main><div id="catalog" hidden><aside class="panel" id="directory"></aside><section class="panel" id="overview"></section></div><div class="titlebar" id="title"></div><div class="workspace" id="workspace"><aside class="panel sidebar" id="list"></aside><section id="detail" class="panel detail"></section></div></main><div id="dock"></div><dialog id="modal" aria-labelledby="dialogTitle"></dialog><div id="toast" hidden role="status"></div>
 <script>
@@ -628,7 +659,7 @@ function validate(rows){
  if(f.location==='path')check(f.required&&params.delete(f.pointer.slice(1)),'경로 변수와 필수 path 필드를 일치시켜 주세요. '+e.path)
  check(!known.has(fieldKey(f)),'중복된 필드입니다. '+f.pointer);known.set(fieldKey(f),f)
  }
- check(!params.size,'경로 변수에 대응하는 path 필드가 없습니다. '+e.path)
+ if(e.fields.length)check(!params.size,'경로 변수에 대응하는 path 필드가 없습니다. '+e.path)
  for(const f of e.fields){
  const parts=f.pointer.split('/').slice(1);let parent=''
  for(let j=0;j<parts.length;j++){
@@ -1214,6 +1245,144 @@ function quickFields(source,direction,location='body',status='200',media='applic
  infer(result.json,'',0,true)
  return [...out.values()]
 }
+// Method/path-only input deliberately creates no field resources.
+const routeBatchSample='GET /v1/orders\nPOST /v1/orders\nPATCH /v1/orders/{id}\nDELETE /v1/orders/{id}'
+function looksLikeRouteBatch(source){
+ const lines=stripFence(source).split(/\r?\n/).map(line=>line.trim()).filter(Boolean)
+ return lines.length>1&&lines.some(line=>/^[a-z]+\s+\/[^\s?#]*$/i.test(line))
+  &&!lines.some(line=>/^(?:curl\s|@|[a-z]+\s+(?:https?:\/\/|\/\S*\s+\S))/i.test(line))
+}
+function normalizeManualPath(path){return path.replace(/\/:([A-Za-z_]\w*)(?=\/|$)/g,'/{$1}')}
+function manualTag(path){return path.split('/').find(x=>x&&!/^v\d+(?:\.\d+)?$/i.test(x)&&!x.includes('{'))||'기타'}
+function parseRouteBatch(source,existing){
+ check(source.length<=200000,'20만 자 이하로 나누어 입력하세요.')
+ const known=new Set(existing.map(routePattern)),seen=new Map(),items=[]
+ for(const [i,raw] of source.split(/\r?\n/).entries()){
+  const line=raw.trim()
+  if(!line)continue
+  check(items.length<500,'한 번에 최대 500개까지 입력할 수 있습니다.')
+  const item={line:i+1}
+  items.push(item)
+  try{
+   const parts=line.split(/\s+/)
+   check(parts.length===2,'메서드와 경로만 입력하세요.')
+   const method=parts[0].toUpperCase(),path=normalizeManualPath(parts[1])
+   check(methods.includes(method),'지원하지 않는 메서드입니다.')
+   check(/^\/(?!\/)/.test(path),'경로는 /로 시작해야 합니다.')
+   check(!/[?#]/.test(path),'쿼리와 # 부분을 제거하세요.')
+   const ep=endpoint(method,path,'',manualTag(path))
+   validate([ep])
+   const signature=routePattern(ep)
+   item.ep=ep
+   if(known.has(signature))item.skip='이미 등록됨'
+   else if(seen.has(signature))item.skip=seen.get(signature)+'행과 중복'
+   else seen.set(signature,i+1)
+  }catch(err){item.error=err.message}
+ }
+ return items
+}
+function fieldsWithParams(ep,fields){
+ if(ep.fields.length||!fields.length)return fields
+ const missing=Array.from(new Set(Array.from(ep.path.matchAll(/{([^}]+)}/g),m=>'/'+encode(m[1]))))
+  .filter(p=>!fields.some(f=>f.location==='path'&&f.pointer===p))
+ return [...missing.map(pointer=>field({pointer,location:'path',direction:'request',status:'',media:'',required:true})),...fields]
+}
+function explainParams(ep){
+ if(ep.fields.length||!ep.path.includes('{'))return
+ const note=document.createElement('div')
+ note.className='notice break'
+ note.textContent='첫 필드를 추가하면 경로 변수 '+[...new Set(ep.path.match(/{[^}]+}/g))].join(', ')+'도 필수 요청 필드로 추가됩니다.'
+ modal.querySelector('.inside').prepend(note)
+}
+let batchInput=null
+function batchForm(value=''){
+ batchInput={items:[],excluded:new Set(),service}
+ dialog('경로 일괄 등록',
+  '<div class="batchBox"><div class="row batchTarget">'+icon('server')+'<b class="break">'+esc(serviceName(service))+'</b><span class="push count">필드 없이 등록</span></div>'+
+  '<div><div class="row wrap"><label class="grow" for="batchText">한 줄에 메서드와 경로를 입력하세요</label>'+btn('batchExample','예시 넣기','code-xml','link')+'</div>'+
+  '<textarea id="batchText" class="mono" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="'+esc(routeBatchSample)+'"></textarea>'+
+  '<div class="row wrap batchTips"><small>Enter로 줄바꿈 · 빈 줄과 중복 제외 · 최대 500개</small>'+btn('batchGuided','필드도 입력하기','','link push')+'</div></div>'+
+  '<div id="batchPreview"><div class="row wrap batchCounts"><label class="row"><input type="checkbox" id="batchAll">신규 전체 선택</label><span id="batchStats" class="push" role="status"></span></div><div id="batchLines"></div></div>'+
+  '<small>경로 변수도 필드로 만들지 않습니다. 초안에 추가한 뒤 변경 검토에서 반영하세요.</small></div>',
+  cancel()+'<small class="keyhint push"><kbd>'+shortcutMod+' + Enter</kbd></small>'+btn('batchStage','초안에 추가','','primary'),true)
+ $('batchText').value=value
+ drawBatch()
+ $('batchText').focus()
+}
+function batchReady(item){return item.ep&&!item.skip&&!item.error}
+function batchChosen(item){return batchReady(item)&&!batchInput.excluded.has(key(item.ep))}
+function drawBatch(){
+ const value=$('batchText').value,box=$('batchLines')
+ $('err').textContent=''
+ const previous=box.scrollTop
+ modal.querySelector('[data-a=batchExample]').hidden=!!value.trim()
+ batchInput.items=[]
+ try{batchInput.items=parseRouteBatch(value,rows)}catch(err){fail(err)}
+ const items=batchInput.items
+ $('batchPreview').hidden=!items.length
+ box.innerHTML=items.map((item,i)=>{
+  const n='<span class="batchNumber">'+item.line+'</span>'
+  if(item.error)return '<button class="batchRow batchIssue" data-a="batchFix" data-key="'+i+'">'+n+icon('circle-alert')+'<span class="break">'+esc(item.error)+'</span><span class="push">수정</span></button>'
+  const ep=item.ep,content=n+pill(ep.method)+'<code class="break grow">'+esc(ep.path)+'</code>'
+  if(item.skip)return '<div class="batchRow batchSkip">'+content+'<small>'+esc(item.skip)+'</small></div>'
+  return '<label class="batchRow">'+content+'<input type="checkbox" data-batch="'+i+'" aria-label="'+esc(key(ep))+' 포함" '+(batchChosen(item)?'checked':'')+'></label>'
+ }).join('')
+ box.scrollTop=previous
+ updateBatch()
+}
+function updateBatch(){
+ const list=batchInput.items,ready=list.filter(batchReady),chosen=ready.filter(batchChosen),all=$('batchAll')
+ const errors=list.filter(x=>x.error).length,duplicates=list.filter(x=>x.skip).length
+ all.disabled=!ready.length;all.checked=ready.length>0&&chosen.length===ready.length
+ all.indeterminate=!!chosen.length&&!all.checked
+ $('batchStats').innerHTML='신규 '+ready.length+'개 · 중복 '+duplicates+'개'+(errors?' · <b class="red">오류 '+errors+'개</b>':'')
+ const b=modal.querySelector('[data-a=batchStage]')
+ b.disabled=!chosen.length||!!errors
+ b.textContent=b.title=errors?'오류 수정 필요':chosen.length+'개 초안에 추가'
+ b.setAttribute('aria-label',b.title)
+}
+function batchCheck(t){
+ const list=batchInput.items
+ const inputs=t.id==='batchAll'?modal.querySelectorAll('[data-batch]'):[t]
+ for(const input of inputs){
+  const id=key(list[Number(input.dataset.batch)].ep)
+  input.checked=t.checked
+  if(t.checked)batchInput.excluded.delete(id)
+  else batchInput.excluded.add(id)
+ }
+ updateBatch()
+}
+function batchAction(action,k){
+ const area=$('batchText')
+ if(action==='batchExample'){
+  if(!area.value.trim()){area.value=routeBatchSample;drawBatch();area.focus();area.select()}
+ }else if(action==='batchFix'){
+  const row=batchInput.items[Number(k)].line-1,lines=area.value.split('\n')
+  const start=lines.slice(0,row).reduce((n,s)=>n+s.length+1,0)
+  area.focus();area.setSelectionRange(start,start+lines[row].length)
+  area.scrollTop=Math.max(0,(row-1)*parseFloat(getComputedStyle(area).lineHeight))
+ }else if(action==='batchGuided'){
+  const value=area.value
+  quickForm()
+  wizard.guided=true
+  if(value.trim())acceptPaste(value)
+ }else if(action==='batchStage'){
+  check(service===batchInput.service,'대상 서비스를 다시 확인하세요.')
+  const items=parseRouteBatch(area.value,rows)
+  check(!items.some(x=>x.error),'오류가 있는 행을 수정하세요.')
+  const added=items.filter(batchChosen).map(x=>x.ep)
+  check(added.length,'추가할 경로를 선택하세요.')
+  const next=[...rows,...added]
+  validate(next)
+  resetView();overviewQuery=overviewMethod='';emptyOnly=false
+  stage(next,added[0].id)
+  if(!isHome()||screen==='list'&&smallScreen())showHome()
+  $('svcTable')?.querySelector('.active')?.scrollIntoView({block:'nearest'})
+  document.querySelector('[data-a=review]')?.focus({preventScroll:true})
+  toast('경로 '+added.length+'개를 필드 없이 초안에 추가했습니다.')
+ }
+}
+
 function manualRoutes(text,options={},existing=[]){
  const lines=text.trim().split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
  check(lines.length,'경로를 입력하세요. 예) /v1/orders')
@@ -1232,8 +1401,8 @@ function manualRoutes(text,options={},existing=[]){
    if(!url.startsWith('/'))url='/'+url
   }
   const mark=url.indexOf('?')
-  const path=(mark<0?url:url.slice(0,mark)).replace(/\/:([A-Za-z_]\w*)(?=\/|$)/g,'/{$1}')
-  const tag=options.tag?.trim()||path.split('/').find(x=>x&&!/^v\d+(?:\.\d+)?$/i.test(x)&&!x.includes('{'))||'기타'
+  const path=normalizeManualPath(mark<0?url:url.slice(0,mark))
+  const tag=options.tag?.trim()||manualTag(path)
   const e=endpoint(method,path,hit[3]||'',tag,single?options.operationId?.trim()||'':'')
   const pattern=routePattern(e)
   if(known.has(pattern)||seen.has(pattern)){skipped.push({route:key(e),existing:known.get(pattern)?.id});continue}
@@ -1539,7 +1708,7 @@ const routeSamples={
  '경로':'GET /orders/{orderId}?expand=items',
  'URL':'https://api.example.com/v1/orders?page=1&limit=20',
  'HTTP 요청':'POST /orders HTTP/1.1\nContent-Type: application/json\n\n{"sku":"A","qty":2}',
- '여러 경로':'GET /orders 주문 목록\nPOST /orders 주문 등록\nGET /orders/:id 주문 상세'
+ '여러 경로':routeBatchSample
 }
 const sampleSources={
  JSON:'Postman이나 브라우저 개발자 도구에서 JSON 본문만 복사하세요.',
@@ -1566,13 +1735,13 @@ function guideExample(target,kind,loc='body',status='200',media='application/jso
  const request=target==='request'
  if(target==='route'){
   const text=routeSamples[kind],http=pastedRequest(text)
-  const {added}=manualRoutes(http?.route||text,{method,request:http?.body||''})
+  const {added}=kind==='여러 경로'?{added:parseRouteBatch(text,[]).map(x=>x.ep)}:manualRoutes(http?.route||text,{method,request:http?.body||''})
   const note=({
    'cURL':'명령을 실행하지 않습니다. 헤더와 쿼리 값은 제외하고 본문에서 필드만 추출합니다.',
    '경로':'{orderId}는 필수 경로 변수입니다. expand는 값 없이 쿼리 이름만 남습니다.',
    'URL':'호스트와 쿼리 값은 제외합니다. 메서드는 현재 선택을 따릅니다.',
    'HTTP 요청':'요청 줄에서 메서드와 경로를 읽고, 빈 줄 다음에 있는 본문에서 필드를 찾습니다.',
-   '여러 경로':'한 줄에 하나씩 초안에 추가합니다. 이미 등록된 경로는 건너뜁니다.'
+   '여러 경로':'필드 없이 경로만 추가합니다. 기존 경로와 입력 안의 중복은 제외합니다.'
   })[kind]
   return {text,http,added,fields:added.flatMap(e=>e.fields),note,origin:kind==='cURL'?'개발자 도구의 네트워크 탭에서 요청을 우클릭하고 ‘Copy as cURL (bash)’을 선택하세요.':kind==='URL'?'브라우저나 API 도구에서 요청 URL을 복사하세요.':'메서드와 경로를 포함해 아래처럼 복사하세요.'}
  }
@@ -1773,6 +1942,7 @@ function acceptPaste(text){
 }
 function wizardNext(){
  const w=wizard,source=$('wi').value
+ if(w.view==='start'&&!w.guided&&!w.state.source&&looksLikeRouteBatch(source))return batchForm(stripFence(source))
  if(w.view==='start'&&source.trim().startsWith('{')&&/"(?:swaggerVersion|openapi|swagger)"\s*:/.test(source)){
   importDialog('text',true);$('raw').value=source;return
  }
@@ -1795,6 +1965,7 @@ function wizardPreview(){
  const text=area.value.trim(),msg=$('wReport')
  $('err').textContent=''
  renderGuide()
+ if(wizard.view==='start'&&!wizard.guided&&!wizard.state.source&&looksLikeRouteBatch(text)){msg.textContent='여러 경로 감지 · Enter로 필드 없이 일괄 등록';return}
  if(!text){msg.textContent=wizard.view==='start'?'코드와 경로를 자동으로 구분합니다.':'붙여넣으면 다음 항목으로 이동합니다.';return}
  try{
   const plan=registrationPlan(wizardInputState(text),rows)
@@ -1868,7 +2039,7 @@ function drawWizard(raw=''){
   const field='<div class="wPrompt"><div class="row wrap"><label class="grow" for="wi">'+esc(label)+'</label>'+selectBox+'</div><small>'+esc(context)+'</small></div><div>'+codeBox('wi',esc(label),esc(hint))+'<div class="inputTools"><span id="wReport" class="grow small muted" aria-live="polite"></span>'+btn('wizPaste','클립보드 붙여넣기','clipboard-paste','icon')+btn('wizClear','입력 비우기','x','icon')+'</div></div>'
   const deferAll=!first&&w.plan.selected.length>1&&total>1?wButton('DeferAll','남은 항목 모두 나중에','link'):''
   const fillLinks=first?'':wButton('Later','나중에 입력','plain')+wButton('None',task.root?'하위 필드 없음':item.ep.fields.some(f=>f.direction===task.direction)?'추가 필드 없음':'필드 없음','plain')
-  box.innerHTML=head+duplicate+field+'<div class="row wrap wTips">'+trial+deferAll+'<span class="push"></span>'+guideToggleButton()+'</div>'+guideBox()
+  box.innerHTML=head+duplicate+field+'<div class="row wrap wTips">'+(first&&!w.state.source?btn('batchOpen','경로 일괄 등록','list','link'):'')+trial+deferAll+'<span class="push"></span>'+guideToggleButton()+'</div>'+guideBox()
   footer.innerHTML=back+'<small class="push keyhint"><kbd>Enter</kbd> 계속'+(first?'':' · <kbd>Alt + 0</kbd> 없음')+'</small>'+fillLinks+wButton('Next','다음','primary')
   $('wi').value=raw
   if(task?.model&&w.example&&Object.hasOwn(trialParts,task.model))guideMode='closed'
@@ -2131,7 +2302,7 @@ function overviewTable(){
  rove('#svcTable .routeLink')
 }
 function startChoices(){
- return '<div class="firstEndpoint"><h2>첫 엔드포인트를 등록하세요</h2><p>코드나 경로를 바로 붙여넣거나 JSON 명세를 가져올 수 있습니다.</p><div class="firstChoices">'+[['addEnd','code-xml','빠른 등록','컨트롤러 · cURL · 직접 입력','N'],['import','file-json','명세 가져오기','OpenAPI · Swagger JSON','I']].map(([a,ic,l,d,k])=>'<button data-a="'+a+'">'+icon(ic)+'<span class="grow"><strong>'+l+'</strong><small>'+d+'</small></span><kbd>'+k+'</kbd></button>').join('')+'</div>'+btn('openGuide','붙여넣기 예시 보기','scan-eye','link')+'</div>'
+ return '<div class="firstEndpoint"><h2>첫 엔드포인트를 등록하세요</h2><p>여러 경로는 메서드와 경로를 한 줄씩 붙여넣어 등록하세요.</p><div class="firstChoices">'+[['addEnd','code-xml','빠른 등록','컨트롤러 · cURL · 직접 입력','N'],['import','file-json','명세 가져오기','OpenAPI · Swagger JSON','I']].map(([a,ic,l,d,k])=>'<button data-a="'+a+'">'+icon(ic)+'<span class="grow"><strong>'+l+'</strong><small>'+d+'</small></span><kbd>'+k+'</kbd></button>').join('')+'</div><div class="row wrap firstLinks">'+btn('batchOpen','경로 일괄 등록','list','link')+btn('openGuide','붙여넣기 예시 보기','scan-eye','link')+'</div></div>'
 }
 function overview(){
  const s=selectedService(),count=rows.length
@@ -2139,7 +2310,7 @@ function overview(){
  const code='<div class="row svcCode"><code class="break">'+esc(service)+'</code>'+btn('copyId','서비스 코드 복사','copy','icon',service)+'</div>'
  const edit=service===demo?badge('예시'):btn('editService','서비스 정보 수정','pencil','icon')
  const head='<div class="svcIntro"><div class="grow"><div class="row"><h1 class="break">'+esc(s.name)+'</h1>'+edit+'</div>'+code+(s.description?'<p class="break">'+esc(s.description)+'</p>':'')+'</div><div class="row wrap">'+btn('history','변경 이력','history','plain')+'</div></div>'
- const register='<div class="row svcButtons">'+btn('import','명세 가져오기','upload')+btn('addEnd','빠른 등록','plus','primary').replace('</button>','<kbd>N</kbd></button>')+'</div>'
+ const register='<div class="row svcButtons">'+btn('batchOpen','경로 일괄 등록','list')+btn('import','명세 가져오기','upload')+btn('addEnd','빠른 등록','plus','primary').replace('</button>','<kbd>N</kbd></button>')+'</div>'
  const toolbar='<div class="row svcToolbar"><h2>엔드포인트</h2>'+badge(count).replace('class=','id="routeCount" class=')+'<span class="grow"></span>'+register+'</div>'
  const filterBar='<div class="row svcFilters">'+search('routeQuery','경로, 이름, 필드 검색',overviewQuery)+select('routeMethod','메서드 필터',[['','전체 메서드'],...new Set(rows.map(e=>e.method))],overviewMethod)+btn('openGuide','붙여넣기 예시','scan-eye','plain push')+'</div>'
  const foot='<div class="panelFoot row"><span>전체 필드 '+fields+'개　·　민감 필드 '+privateCount+'개</span><span>리비전 '+saved.revision+'</span></div>'
@@ -2237,12 +2408,12 @@ function directoryKeys(e,go,typing,plain,ctrl){
  if(typing)return
  if(e.code==='KeyS')return go(()=>serviceForm())
  if(e.code==='KeyE'&&service!==demo&&(!item||item.dataset.key===service))return go(()=>serviceForm(true))
- if(e.code==='KeyN'||e.code==='KeyI')return go(async()=>{
+ if(e.code==='KeyN'||e.code==='KeyI'||e.code==='KeyB')return go(async()=>{
   try{
    busy=true
    if(item&&item.dataset.key!==service)await pickService(item.dataset.key)
    if(smallScreen()&&screen==='list'&&!item)return $('svcQuery').focus()
-   if(e.code==='KeyN')quickForm();else importDialog('file',true)
+   if(e.code==='KeyN')quickForm();else if(e.code==='KeyB')batchForm();else importDialog('file',true)
   }catch(e){fail(e)}finally{busy=false}
  })
  if(k==='?')return go(shortcutHelp)
@@ -2524,7 +2695,7 @@ function checkEditor(){
    check(updated.length,'추가할 필드를 선택하세요.')
    const e=active(),old=new Set(e.fields.map(fieldKey))
    check(!updated.some(f=>old.has(fieldKey(f))),'이미 있는 필드입니다. 이름을 확인하세요.')
-   validate([{...e,fields:[...e.fields,...updated]}]);many=updated
+   validate([{...e,fields:fieldsWithParams(e,[...e.fields,...updated])}]);many=updated
   }
  }catch(e){err=e.message}
  if(pv)pv.textContent=err
@@ -2624,7 +2795,7 @@ function multiFieldForm(){
  const loc=req&&prev?.location==='path'?requestDefault(e.method):prev?.location||(req?requestDefault(e.method):'body')
  dialog((req?'요청':'응답')+' 필드 빠른 추가','<div class="stack"><div class="row wrap">'+pill(e.method)+'<code class="break">'+esc(e.path)+'</code></div><div class="row wrap"><label>위치'+select('ml','위치',req?['body','query','header','cookie','formData']:['body','header'],loc)+'</label>'+(!req?input('ms','응답 코드',prev?.status||'200'):'')+input('mm','미디어 타입',prev?.media||'application/json')+'</div><div class="onebox">'+codeBox('mx','필드 원본','DTO · 모델 선언 · JSON · JSON Schema 붙여넣기')+inputTools('mx')+'</div><div class="tips"><small>기존 필드는 유지하고 새 필드만 추가합니다.</small>'+guideToggleButton()+'</div>'+guideBox()+'<div id="mxpv"></div></div>',btn('singleField','상세 입력','settings-2','plain')+'<span class="push"></span>'+cancel()+btn('saveMany','초안에 추가','','primary'),true)
  modal.classList.add('sourceMode')
- $('mx').focus();manyPreview()
+ explainParams(e);$('mx').focus();manyPreview()
 }
 let many=[]
 function manyPreview(){
@@ -2644,7 +2815,7 @@ function manyPreview(){
 }
 function saveMany(){
  if(!many.length||!checkEditor())return
- const e=active(),next=rows.map(x=>x===e?{...x,fields:[...x.fields,...many]}:x)
+ const e=active(),next=rows.map(x=>x===e?{...x,fields:fieldsWithParams(e,[...x.fields,...many])}:x)
  variant=direction==='request'?'all':variantKey(many[0]);fq='';fold.clear();stage(next)
  focusField(many[0].id)
 }
@@ -2661,7 +2832,7 @@ function saveEndpoint(){
  const e={...editor,method:$('em').value,path:$('ep').value.trim(),summary:$('es').value.trim(),tag:$('et').value.trim(),operationId:$('eo').value.trim()}
  const params=new Set([...e.path.matchAll(/{([^}]+)}/g)].map(m=>'/'+encode(m[1])))
  e.fields=e.fields.filter(f=>f.location!=='path'||params.has(f.pointer))
- for(const p of params)if(!e.fields.some(f=>f.location==='path'&&f.pointer===p))e.fields.push(field({pointer:p,direction:'request',location:'path',status:'',media:'',required:true}))
+ if(editor.fields.length||!editor.path)for(const p of params)if(!e.fields.some(f=>f.location==='path'&&f.pointer===p))e.fields.push(field({pointer:p,direction:'request',location:'path',status:'',media:'',required:true}))
  let next=rows.some(x=>x.id===e.id)?rows.map(x=>x.id===e.id?e:x):[...rows,e]
  validate(next);q=filter='';closed.clear();stage(next,e.id);choose(e.id);focusField()
 }
@@ -2670,6 +2841,7 @@ function editField(id){
  const req=direction==='request',base=f||dirFields(direction).find(x=>variantKey(x)===variant)||field({direction})
  const loc=base.location
  dialog(f?'필드 수정':'필드 추가','<div class="stack"><div class="row wrap">'+pill(e.method)+'<code class="break">'+esc(e.path)+'</code>'+badge(req?'요청':'응답')+'</div><div class="row wrap"><label>위치'+select('fl','위치',req?['body','query','header','cookie','formData',...(loc==='path'?['path']:[])]:['body','header'],loc)+'</label>'+(!req?input('fst','상태 코드',base.status||'200'):'')+input('fm','미디어 타입',base.media||'application/json')+'</div><label>상위 필드'+select('parent','상위 필드',[],'')+'</label><div class="row wrap">'+input('fn','필드명',f?fname(f):'','예: email')+'<label>타입'+select('ft','타입',types,f?.type||'string')+'</label></div>'+input('ff','형식 (선택)',f?.format,'date-time, uuid, int64')+'<label>설명<textarea style="height:76px" id="fd" maxlength="8000">'+esc(f?.description)+'</textarea></label><div class="row"><label class="row"><input type="checkbox" id="fr" '+(f?.required?'checked':'')+'>필수 필드</label><label class="row"><input type="checkbox" id="fp" '+(f?.sensitive?'checked':'')+'>민감 정보</label></div><small>민감 정보 표시는 정책 작성용 분류입니다. 실제 차단과 마스킹은 권한 시스템에서 적용합니다.</small>'+(f?'<small class="break">경로 · '+esc(f.pointer||'$')+'</small>'+resourceIdRow(f.id,'필드'):'')+'</div>',(f?btn('delField','삭제','trash-2','plain red',f.id)+'<span class="push"></span>':'')+cancel()+btn('saveField',f?'수정 완료':'필드 추가','','primary'))
+ explainParams(e)
  if(loc==='path'||f?.pointer===''){$('fn').disabled=true;$('fl').disabled=true}
  if(loc==='path')$('fr').disabled=true
  const format=$('ff').parentElement,description=$('fd').parentElement,flags=$('fr').parentElement.parentElement
@@ -2699,7 +2871,7 @@ function saveField(){
  check(name,'필드명을 입력하세요.')
  const f=field({...ctx,pointer:old?.pointer===''?'':$('parent').value+'/'+encode(name),type:$('ft').value,format:$('ff').value.trim(),description:$('fd').value.trim(),required:$('fr').checked,sensitive:$('fp').checked},old?.id)
  const fields=old?e.fields.map(x=>x===old?f:descendants(old,x)?{...x,...ctx,pointer:f.pointer+x.pointer.slice(old.pointer.length)}:x):[...e.fields,f]
- let next=rows.map(x=>x===e?{...x,fields}:x);validate(next)
+ let next=rows.map(x=>x===e?{...x,fields:fieldsWithParams(e,fields)}:x);validate(next)
  variant=direction==='request'?'all':variantKey(f);fq='';fold.clear();stage(next)
  focusField(f.id)
 }
@@ -2816,6 +2988,8 @@ function restore(snapshot){
  resetView();render();close()
 }
 async function action(a,k){
+ if(a==='batchOpen')return batchForm($('wi')?.value||'')
+ if(a.startsWith('batch'))return batchAction(a,k)
  if(a.startsWith('wiz'))return wizardAction(a,k)
  switch(a){
  case 'openGuide':openGuide();break
@@ -2913,6 +3087,8 @@ document.addEventListener('click',async event=>{
 })
 document.addEventListener('input',e=>{
  const t=e.target
+ if(t.id==='batchText'){drawBatch();return}
+ if(t.id==='batchAll'||t.dataset.batch!=null){batchCheck(t);return}
  if(t.dataset.pickroute!=null){
   try{wizardSelect(t.dataset.pickroute,t.checked)}catch(err){t.checked=!t.checked;fail(err)}
   return
@@ -2960,7 +3136,7 @@ document.addEventListener('change',async e=>{
 const shortcutMod=/Mac|iPhone|iPad/.test(navigator.platform)?'⌘':'Ctrl'
 const canType=t=>t.matches('input,textarea,select,[contenteditable=true]')
 function shortcutHelp(){
- const keys=[['S','서비스 등록'],['/','서비스 목록에서 서비스 검색'],['I','선택한 서비스에 명세 가져오기'],['Alt + G','붙여넣기 예시 열기·닫기'],['Alt + E','필드 추가 시 추출 결과 수정'],['Alt + 0','빠른 등록에서 추가 필드 없음'],['Ctrl / ⌘ + V','컨트롤러에서 경로와 요청·응답 추출'],['N','엔드포인트 빠른 등록'],['붙여넣기','자동 분석 후 필요한 다음 입력으로 이동'],['Esc','빠른 등록 이전 단계 또는 닫기'],['Enter','빠른 등록 또는 필드 입력 완료'],[shortcutMod+' + Enter','검토 화면에서 등록 · 명세 붙여넣기 후 분석'],['Shift + Enter','여러 줄 입력'],['/ 또는 '+shortcutMod+' + K','엔드포인트 검색'],['↑ ↓','검색 결과 또는 필드 간 이동'],['Enter 또는 →','목록에서 상세로 이동 · 필드에서 Enter로 수정'],['← 또는 Esc','필드에서 엔드포인트 목록으로 이동'],['1 / 2','요청 / 응답 필드 보기'],['F','필드 추가'],['E','포커스된 필드 또는 엔드포인트 수정'],[shortcutMod+' + C','포커스된 행의 리소스 ID 복사'],['Delete','포커스된 행의 삭제 확인 창 열기'],[shortcutMod+' + Z','마지막 초안 변경 취소'],[shortcutMod+' + Enter','초안 검토 열기 · 가져오기 선택 완료'],['Esc','열린 창 닫기'],['?','단축키 보기']]
+ const keys=[['S','서비스 등록'],['/','서비스 목록에서 서비스 검색'],['I','선택한 서비스에 명세 가져오기'],['Alt + G','붙여넣기 예시 열기·닫기'],['Alt + E','필드 추가 시 추출 결과 수정'],['Alt + 0','빠른 등록에서 추가 필드 없음'],['Ctrl / ⌘ + V','컨트롤러에서 경로와 요청·응답 추출'],['N','엔드포인트 빠른 등록'],['B','경로 일괄 등록 · 필드 없이 추가'],['붙여넣기','자동 분석 후 필요한 다음 입력으로 이동'],['Esc','빠른 등록 이전 단계 또는 닫기'],['Enter','빠른 등록 또는 필드 입력 완료'],[shortcutMod+' + Enter','검토 화면에서 등록 · 명세 붙여넣기 후 분석'],['Shift + Enter','여러 줄 입력'],['/ 또는 '+shortcutMod+' + K','엔드포인트 검색'],['↑ ↓','검색 결과 또는 필드 간 이동'],['Enter 또는 →','목록에서 상세로 이동 · 필드에서 Enter로 수정'],['← 또는 Esc','필드에서 엔드포인트 목록으로 이동'],['1 / 2','요청 / 응답 필드 보기'],['F','필드 추가'],['E','포커스된 필드 또는 엔드포인트 수정'],[shortcutMod+' + C','포커스된 행의 리소스 ID 복사'],['Delete','포커스된 행의 삭제 확인 창 열기'],[shortcutMod+' + Z','마지막 초안 변경 취소'],[shortcutMod+' + Enter','초안 검토 열기 · 가져오기 선택 완료'],['Esc','열린 창 닫기'],['?','단축키 보기']]
  dialog('키보드 단축키','<div class="small muted">글자 단축키는 입력 칸 밖에서 동작합니다.</div>'+keys.map(([k,v])=>'<div class="item row wrap"><span class="grow">'+v+'</span><kbd>'+k+'</kbd></div>').join(''),btn('close','닫기'))
 }
 function focusEntry(){
@@ -2998,6 +3174,10 @@ function keyboard(e){
  const go=(fn)=>{e.preventDefault();if(!e.repeat||k.startsWith('Arrow'))fn()}
  const press=a=>modal.querySelector('[data-a='+a+']')?.click()
  if(modal.open){
+  if($('batchText')){
+   if(ctrl&&k==='Enter')return go(()=>press('batchStage'))
+   return
+  }
   if($('wizard')&&wizardKeys(e))return
   if($('serviceForm')&&k==='Enter'&&!e.isComposing&&(ctrl||['newCode','svcName','svcDesc'].includes(t.id)||t.name==='after')){
    if(t.id==='svcDesc'&&!ctrl)return
@@ -3022,6 +3202,7 @@ function keyboard(e){
   return
  }
  if(isHome()&&!(ctrl&&pending.length&&(k==='Enter'||e.code==='KeyZ')))return directoryKeys(e,go,typing,plain,ctrl)
+ if(!typing&&plain&&e.code==='KeyB')return go(()=>batchForm())
  if(!typing&&plain&&e.code==='KeyI')return go(()=>importDialog('file',true))
  if(!typing&&plain&&k==='Escape'&&!t.closest('#table tr[data-id]'))return go(()=>showHome())
  if(ctrl&&e.code==='KeyK'||!typing&&plain&&k==='/')return go(()=>{$('workspace').classList.remove('show');$('query')?.select()})
@@ -3073,7 +3254,7 @@ function keyboard(e){
  })
 }
 document.addEventListener('keydown',keyboard)
-modal.addEventListener('close',()=>{if(!modal.open){if(['#quick','#examples'].includes(location.hash.split('/')[0])){try{history.replaceState(null,'',location.href.split('#')[0])}catch{}}document.body.append($('toast'));modal.replaceChildren();clearEdits();wizard=null;many=[];raw='';sources=[];imported=null}})
+modal.addEventListener('close',()=>{if(!modal.open){if(['#quick','#examples'].includes(location.hash.split('/')[0])){try{history.replaceState(null,'',location.href.split('#')[0])}catch{}}document.body.append($('toast'));modal.replaceChildren();clearEdits();wizard=null;batchInput=null;many=[];raw='';sources=[];imported=null}})
 modal.addEventListener('cancel',e=>{if(busy)e.preventDefault()})
 function setSource(t,s){
  if(/^HTTP\/[\d.]+\s+\d{3}/i.test(s.trim())&&t.id==='mx'&&direction==='response'){
