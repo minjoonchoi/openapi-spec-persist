@@ -538,6 +538,23 @@ dialog.guideOnly{width:min(902px,96vw)}
  .wizard footer:has([data-a=stageImport]){gap:5px;padding:10px}
  .wizard footer:has([data-a=stageImport]) button{flex:1;padding:0 8px;font-size:.875rem}
 }
+.registrationScope{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:10px;background:#f5f6fb}
+.registrationScope strong{font-weight:650;font-size:.9375rem}
+.registrationScope small{display:block;margin-top:3px;line-height:1.5}
+.scopeSwitch{border:0;background:transparent;box-shadow:none;display:flex;gap:9px;align-items:center;padding:0 2px;flex:none;min-height:36px}
+.scopeSwitch:after{content:'';width:36px;height:21px;border-radius:16px;background:radial-gradient(circle at 10.5px 50%,white 7px,transparent 8px),#808799}
+.scopeSwitch[aria-checked=true]{color:var(--brand)}
+.scopeSwitch[aria-checked=true]:after{background:radial-gradient(circle at 25.5px 50%,white 7px,transparent 8px),var(--brand)}
+.draftList.routesOnly .draftRow{grid-template-columns:minmax(0,1fr)}
+.draftList.routesOnly .draftRow label{grid-column:1/-1;min-width:0}
+.draftList.routesOnly .draftRow .count{flex:none}
+@media(max-width:580px){
+ .registrationScope{align-items:flex-start;padding:10px;gap:6px}
+ .scopeSwitch{gap:5px;font-size:.875rem}
+ .registrationScope small{font-size:.8125rem}
+ .wizard footer:has([data-a=registerNow]){flex-wrap:wrap;gap:6px}
+ .wizard footer:has([data-a=registerNow]) button{font-size:.875rem;padding:0 8px;flex:auto}
+}
 </style></head>
 <body><header><div class="top" id="top"></div></header><main><div id="catalog" hidden><aside class="panel" id="directory"></aside><section class="panel" id="overview"></section></div><div class="titlebar" id="title"></div><div class="workspace" id="workspace"><aside class="panel sidebar" id="list"></aside><section id="detail" class="panel detail"></section></div></main><div id="dock"></div><dialog id="modal" aria-labelledby="dialogTitle"></dialog><div id="toast" hidden role="status"></div>
 <script>
@@ -1309,6 +1326,30 @@ function draftPairs(draft,existing,prune){
   return {x,p,next,conflict,diff:conflict?[]:changes(p?[p]:[],[next])}
  })
 }
+// Project from the original parse on each switch. Never merge a stripped row into a saved resource.
+function registrationPairs(draft,existing,advanced){
+ if(advanced)return draftPairs(draft,existing,draft.prune)
+ const known=new Map(existing.map(e=>[routePattern(e),e]))
+ return draft.rows.map(x=>{
+  const p=known.get(routePattern(x))
+  const next=p||endpoint(x.method,x.path,'',manualTag(x.path),'',x.id)
+  return {x,p,next,diff:p?[]:changes([],[next])}
+ })
+}
+function canRegisterNow(w,dirty){
+ return !w.advanced&&!dirty&&!w.example
+}
+function quickPayload(saved,additions){
+ check(additions.length&&additions.every(e=>!e.fields.length),'엔드포인트만 등록할 수 있습니다.')
+ const body={baseRevision:saved.revision,endpoints:[...saved.endpoints,...additions],deleteIds:[]}
+ validate(body.endpoints)
+ return body
+}
+function checkQuickChanges(diff,additions){
+ const ids=new Set(additions.map(e=>e.id))
+ check(diff.length===ids.size&&diff.every(d=>d.kind==='create'&&!d.after.endpointId&&ids.delete(d.after.id)),
+  '신규 엔드포인트 외에 다른 변경이 감지되었습니다. 목록을 새로 확인하세요.')
+}
 function fieldsWithParams(ep,fields){
  if(ep.fields.length||!fields.length)return fields
  const missing=Array.from(new Set(Array.from(ep.path.matchAll(/{([^}]+)}/g),m=>'/'+encode(m[1]))))
@@ -1814,9 +1855,9 @@ const trialParts={
 const sideLabel=d=>d==='request'?'요청':'응답'
 const wButton=(name,label,cls='',id='')=>btn('wiz'+name,label,'',cls,String(id))
 const wItem=()=>wizard.plan?.items.find(x=>x.route===wizard.route)
-function quickForm(initial='',method='GET',group='',example=false){
+function quickForm(initial='',method='GET',group='',example=false,advanced=false){
  clearEdits();resetGuide()
- wizard={state:newRegistration('',method),route:'',view:'start',task:null,history:[],edits:new Map(),meta:new Map(),example,group,plan:null}
+ wizard={state:newRegistration('',method),route:'',view:'start',task:null,history:[],edits:new Map(),meta:new Map(),example,group,advanced,plan:null}
  dialog('엔드포인트 등록','<div id="wizard"></div>','<span></span>',true)
  modal.classList.add('sourceMode','wizard')
  drawWizard()
@@ -1997,7 +2038,7 @@ function finishWizard(again=false){
  if(busy||w.view!=='review'||w.plan.waiting.length||!wizardCheck())return
  const added=wizardValues()
  stageRegistration([...rows,...added],added[0],added.length)
- if(again)quickForm('',added[0].method,w.group)
+ if(again)quickForm('',added[0].method,w.group,false,true)
 }
 function wizardSelect(index,checked){
  const w=wizard,route=w.plan.items[index].route
@@ -2040,7 +2081,7 @@ async function wizardAction(a,k){
  }
  if(a==='wizOrigin'){
   const raw=[w.state.source,...w.state.models].join('\n\n')
-  quickForm('',w.state.method,w.group,w.example)
+  quickForm('',w.state.method,w.group,w.example,true)
   $('wi').value=raw;wizardPreview();$('wi').select();return
  }
  if(a==='wizRoute'){
@@ -2064,16 +2105,20 @@ async function wizardAction(a,k){
 }
 function wizardFromGuide(sample,target){
  if(target==='controller'||target==='route')return quickForm(sample.text,'GET','',true)
- quickForm('/v1/orders',target==='request'?'POST':'GET','',true)
+ quickForm('/v1/orders',target==='request'?'POST':'GET','',true,true)
  if(wizard.view==='draft')completeFields()
  if(target==='response'&&wizard.task?.direction==='request')wizardAction('wizNone')
  if($('wi'))acceptPaste(sample.text)
 }
 function wizardKeys(e){
  const k=e.key,ctrl=e.ctrlKey||e.metaKey,t=e.target
+ if(k==='Enter'&&e.repeat){e.preventDefault();return true}
+ if(e.altKey&&e.code==='KeyA'&&$('scopeSwitch')){
+  e.preventDefault();if(!e.repeat)toggleScope();return true
+ }
  if(wizard.view==='draft'){
   if(k==='Escape'){e.preventDefault();if(!e.repeat)editSource()}
-  if(k==='Enter'&&ctrl){e.preventDefault();if(!e.repeat)modal.querySelector('[data-a=stageImport]').click()}
+  if(k==='Enter'&&ctrl){e.preventDefault();modal.querySelector('footer .primary')?.click()}
   return true
  }
  if(wizard.view==='start'&&t.id==='wi'&&k==='Enter'&&!ctrl)return true
@@ -2084,7 +2129,6 @@ function wizardKeys(e){
   if(!e.repeat)stepBack()
   return true
  }
- if(k==='Enter'&&e.repeat){e.preventDefault();return true}
  if(e.altKey&&e.code==='Digit0'&&wizard.view==='fill'){
   e.preventDefault()
   if(!e.repeat)modal.querySelector('[data-a=wizNone]')?.click()
@@ -2210,7 +2254,7 @@ function registerButton(){
  return btn('addEnd','엔드포인트 등록','plus','primary').replace('</button>','<kbd>N</kbd></button>')
 }
 function startChoices(){
- return '<div class="firstEndpoint"><h2>첫 엔드포인트를 등록하세요</h2><p>경로 목록, 백엔드 코드 또는 OpenAPI·Swagger JSON을 붙여넣으세요.</p><div class="row wrap firstLinks">'+registerButton()+'</div></div>'
+ return '<div class="firstEndpoint"><h2>첫 엔드포인트를 등록하세요</h2><p>메서드와 경로만 입력하거나 Advanced에서 필드도 함께 등록하세요.</p><div class="row wrap firstLinks">'+registerButton()+'</div></div>'
 }
 function overview(){
  const s=selectedService(),count=rows.length
@@ -2502,11 +2546,12 @@ function renderGuide(){
  const labels=wi?['controller','route']:Object.keys(targetLabels)
  const header='<div class="guideHead row wrap">'+(fixed?'<b>'+label+' 예시</b>':'<div class="guideTabs row">'+labels.map(id=>'<button type="button" data-a="guideTarget" data-key="'+id+'" aria-pressed="'+(target===id)+'">'+targetLabels[id]+'</button>').join('')+'</div>')+'<div class="push row"><small>입력 형식</small>'+select('guideKind','예시 형식',formats,kind)+'</div></div>'
  const route=picked.added.map(e=>'<div class="row gRoute">'+pill(e.method)+'<code>'+esc(e.path)+'</code></div>').join('')
- const right=picked.controller?controllerCards(picked,false):route+guideRows(picked.fields)
+ const quick=wi&&wizard.view==='start'&&!wizard.advanced
+ const right=quick?route:picked.controller?controllerCards(picked,false):route+guideRows(picked.fields)
  const left='<section class="gInput"><div class="row"><b>'+(picked.controller?'복사할 코드':label+'에 붙여넣을 내용')+'</b><span class="push"></span>'+btn('guideCopy','예시 원문 복사','copy','icon')+'</div><pre tabindex="0">'+esc(picked.text)+'</pre></section>'
- const summary='<section class="gResult"><div class="row"><b>예상 결과</b>'+badge('필드 '+picked.fields.length+'개')+'</div>'+right+'</section>'
+ const summary='<section class="gResult"><div class="row"><b>예상 결과</b>'+badge(quick?'엔드포인트만':('필드 '+picked.fields.length+'개'))+'</div>'+right+'</section>'
  const applyLabel=solo?'엔드포인트 등록에서 써보기':picked.controller?'이 코드로 써보기':label+'에 넣기'
- const tip=picked.note+(blocked?' 현재 입력한 내용은 유지됩니다.':'')
+ const tip=(quick?'메서드와 경로만 등록합니다. 필드도 필요하면 Advanced를 켜세요.':picked.note)+(blocked?' 현재 입력한 내용은 유지됩니다.':'')
  area.innerHTML='<div class="guideCard'+(picked.controller?' combined':'')+'">'+header+'<p class="gOrigin">'+esc(picked.origin)+'</p><div class="guideSplit">'+left+summary+'</div><div class="guideBottom row"><small class="grow">'+esc(tip)+'</small>'+(blocked?'':btn('guideApply',applyLabel,'',solo?'primary':''))+'</div></div>'
 }
 function openGuide(target='controller',kind=''){
@@ -2838,11 +2883,33 @@ async function readFile(list){
   if(area===$('wi')&&ticket===w.loadId){wizardPreview();fail(err);area.focus()}
  }
 }
+function scopePanel(){
+ const quickNote=wizard.view==='start'?'메서드와 경로만 등록합니다. 요청·응답 필드도 포함하려면 Advanced를 켜세요.':'메서드와 경로만 추가합니다. 기존 엔드포인트와 필드는 유지됩니다.'
+ const advanced=wizard.advanced
+ return '<div class="registrationScope" id="scopePanel"><div><strong>'+(advanced?'엔드포인트와 필드':'엔드포인트만 빠르게 등록')+'</strong>'+
+  '<small id="scopeNote">'+(advanced?'요청·응답 필드를 검토하고 초안에 추가합니다.':quickNote)+'</small></div>'+
+  '<button type="button" class="scopeSwitch" id="scopeSwitch" role="switch" aria-checked="'+advanced+'" aria-describedby="scopeNote" aria-keyshortcuts="Alt+A" title="요청·응답 필드 포함 (Alt+A)" data-a="scope">Advanced</button></div>'
+}
+function toggleScope(){
+ const w=wizard
+ w.advanced=!w.advanced
+ if(w.view==='start'){
+  $('scopePanel').outerHTML=scopePanel()
+  renderGuide()
+  $('wi').focus({preventScroll:true})
+ }else{
+  const scroll=modal.querySelector('.draftList').scrollTop
+  w.draft.prune=false
+  drawDraft()
+  modal.querySelector('.draftList').scrollTop=scroll
+  $('scopeSwitch').focus({preventScroll:true})
+ }
+}
 function drawSource(raw){
  const w=wizard
  guideTarget='route';guideKinds.route='여러 경로';guideMode='closed'
  $('wizard').innerHTML='<div class="wProgress row">'+icon('server')+'<strong>원본 입력</strong><small class="push break">'+esc(serviceName(service))+'</small></div>'+
-  '<div class="wPrompt"><label for="wi">경로 목록, 백엔드 코드 또는 JSON 명세</label><small>붙여넣거나 JSON 파일을 놓으면 자동으로 분석해 초안을 보여줍니다.</small></div>'+
+  scopePanel()+'<div class="wPrompt"><label for="wi">경로 목록, 백엔드 코드 또는 JSON 명세</label><small>붙여넣거나 JSON 파일을 놓으면 자동으로 분석해 초안을 보여줍니다.</small></div>'+
   '<div id="drop">'+codeBox('wi','엔드포인트 원본','GET /orders\nPOST /orders\nPATCH /orders/{id}')+
   '<div class="inputTools">'+btn('chooseFile','JSON 파일 선택','file-up','plain')+'<input id="file" hidden type="file" multiple accept=".json,application/json"><span class="grow"></span>'+
   btn('wizPaste','클립보드 붙여넣기','clipboard-paste','icon')+btn('wizClear','입력 비우기','x','icon')+'</div></div>'+
@@ -2855,33 +2922,34 @@ function drawDraft(){
  const w=wizard,d=w.draft
  w.view='draft'
  $('err').textContent=''
- const pairs=d.pairs=draftPairs(d,d.base,d.prune)
+ const quick=!w.advanced,direct=canRegisterNow(w,pending.length)
+ const pairs=d.pairs=registrationPairs(d,d.base,w.advanced)
  const changesOnly=pairs.filter(v=>v.diff.length),create=changesOnly.filter(v=>!v.p).length
  const skipped=d.skipped.length+pairs.length-changesOnly.length
- const counts=['신규 '+create,'수정 '+(changesOnly.length-create),'제외 '+skipped].join(' · ')
+ const counts=['신규 '+create,...(quick?[]:['수정 '+(changesOnly.length-create)]),'제외 '+skipped].join(' · ')
  const items=pairs.map(({x,p,next,diff,conflict},i)=>{
   const fields=next.fields,n=fields.filter(f=>f.direction==='request').length
-  const label=conflict?'경로 중복':!p?'신규':diff.length?'수정':'동일'
+  const label=quick&&p?'이미 등록됨':conflict?'경로 중복':!p?'신규':diff.length?'수정':'동일'
   const check='<input class="pick" type="checkbox" aria-label="'+esc(key(x))+' 포함" value="'+x.id+'" '+(!diff.length?'disabled':d.selected.has(x.id)?'checked':'')+'>'
-  const detail=conflict?'<small class="break">기존 경로 '+esc(conflict.path)+'와 변수명만 다릅니다.</small>':fields.length||p&&diff.length?'<details class="draftDetail" data-pair="'+i+'"><summary>요청 '+n+' · 응답 '+(fields.length-n)+(p&&diff.length?' · 변경 내역':'')+'</summary><div></div></details>':'<small>요청 0 · 응답 0</small>'
+  const detail=quick?'':conflict?'<small class="break">기존 경로 '+esc(conflict.path)+'와 변수명만 다릅니다.</small>':fields.length||p&&diff.length?'<details class="draftDetail" data-pair="'+i+'"><summary>요청 '+n+' · 응답 '+(fields.length-n)+(p&&diff.length?' · 변경 내역':'')+'</summary><div></div></details>':'<small>요청 0 · 응답 0</small>'
   return '<div class="draftRow"><label class="row">'+check+pill(next.method)+'<code class="break grow">'+esc(next.path)+'</code>'+badge(label,!p&&!conflict?'create':diff.length?'update':'')+'</label>'+detail+'</div>'
  }).join('')
  const missing=[...new Set(d.missing.map(t=>t.model||sideLabel(t.direction)+' 필드'))]
- const info=d.spec?'<small class="break">'+esc(d.title)+' · 명세의 경로만 사용합니다. 기존 리소스 ID와 명세에 없는 엔드포인트는 유지합니다.</small>':
+ const info=quick?'':d.spec?'<small class="break">'+esc(d.title)+' · 서버 주소를 제외한 경로를 사용합니다. 기존 리소스 ID와 명세에 없는 엔드포인트는 유지합니다.</small>':
   d.version==='경로 목록'?'<small>경로만 추가합니다. 요청·응답 필드는 지금 보완하거나 나중에 추가할 수 있습니다.</small>':
   missing.length?'<div class="notice break">보완 가능 · '+esc(missing.slice(0,6).join(', '))+'<br>지금 추출된 필드만 추가하거나, 필요한 선언을 보완할 수 있습니다.</div>':''
  const exclusions=d.skipped.length?'<details><summary>중복 '+d.skipped.length+'개 제외</summary>'+d.skipped.map(x=>'<div class="small break">'+esc(x.route)+' · '+esc(x.reason||'중복 경로')+'</div>').join('')+'</details>':''
  const errors=d.issues.map(x=>btn('fixLine',x.line+'행 · '+x.error+' 수정','','plain red',String(x.line))).join('')
  const warn=d.warnings.length?'<details class="note"><summary>확인할 내용 '+d.warnings.length+'개</summary>'+d.warnings.map(esc).join('<br>')+'</details>':''
- const remove=d.spec&&pairs.some(v=>v.p)?'<label class="row"><input id="prune" type="checkbox" '+(d.prune?'checked':'')+'>선택한 엔드포인트에서 명세에 없는 필드 삭제</label>':''
- const guide=!d.spec&&changesOnly.length&&!d.issues.length?btn('completeFields','필드 보완·수정','','plain'):''
+ const remove=!quick&&d.spec&&pairs.some(v=>v.p)?'<label class="row"><input id="prune" type="checkbox" '+(d.prune?'checked':'')+'>선택한 엔드포인트에서 명세에 없는 필드 삭제</label>':''
+ const guide=!quick&&!d.spec&&changesOnly.length&&!d.issues.length?btn('completeFields','필드 보완·수정','','plain'):''
  $('wizard').innerHTML='<div class="wProgress row">'+icon('scan-eye')+'<strong>엔드포인트 초안</strong>'+badge(d.version)+'<small class="push break">'+esc(serviceName(d.service))+'</small></div>'+
-  info+warn+errors+'<div class="draftList"><div class="draftHeader row wrap"><label class="row"><input type="checkbox" id="all">전체 선택</label><span class="push small">'+counts+'</span></div>'+items+'</div>'+exclusions+remove+
+  scopePanel()+info+warn+errors+'<div class="draftList'+(quick?' routesOnly':'')+'"><div class="draftHeader row wrap"><label class="row"><input type="checkbox" id="all">전체 선택</label><span class="push small">'+counts+'</span></div>'+items+'</div>'+exclusions+remove+
   '<small role="status" id="selection"></small>'
- modal.querySelector('footer').innerHTML=btn('editSource',d.fileCount>1?'다시 입력':'원본 수정')+guide+'<span class="push"></span>'+btn('stageImport','초안에 추가','','primary')
+ modal.querySelector('footer').innerHTML=btn('editSource',d.fileCount>1?'다시 입력':'원본 수정')+guide+'<span class="push"></span>'+btn('stageImport','초안에 추가','',direct?'plain':'primary')+(direct?btn('registerNow','바로 등록','','primary'):'')
  selection()
  modal.querySelector('.inside').scrollTop=0
- modal.querySelector('[data-a=stageImport]:enabled,[data-a=fixLine]')?.focus({preventScroll:true})
+ modal.querySelector('footer .primary:enabled,[data-a=fixLine]')?.focus({preventScroll:true})
  if(!changesOnly.length&&!d.issues.length)modal.querySelector('[data-a=editSource]').focus()
 }
 function draftDetail(el){
@@ -2897,10 +2965,17 @@ function selectedPairs(){
 function selection(){
  const d=wizard.draft,checks=[...modal.querySelectorAll('.pick:enabled')],n=selectedPairs().length
  $('all').checked=!!n&&n===checks.length;$('all').indeterminate=n>0&&n<checks.length;$('all').disabled=!checks.length
- $('selection').textContent=d.issues.length?'오류 '+d.issues.length+'개를 수정한 뒤 추가하세요.':n?'선택 '+n+' / '+checks.length+'개 · 변경 검토 후 반영됩니다.':checks.length?'추가할 엔드포인트를 선택하세요.':'추가하거나 수정할 엔드포인트가 없습니다.'
- const b=modal.querySelector('[data-a=stageImport]')
- b.disabled=!n||!!d.issues.length
- b.textContent=b.title=n+'개 초안에 추가';b.setAttribute('aria-label',b.title)
+ const direct=modal.querySelector('[data-a=registerNow]')
+ const fieldCount=selectedPairs().reduce((sum,v)=>sum+v.x.fields.length,0)
+ const omitted=!wizard.advanced&&fieldCount?' · 추출한 필드 '+fieldCount+'개 제외':''
+ const hint=direct?(hosted?'서비스에 바로 저장':'이 브라우저에 바로 저장'):wizard.example?'예시는 초안에만 추가합니다.':!wizard.advanced&&pending.length?'기존 초안과 함께 검토 후 반영합니다.':'변경 검토 후 반영됩니다.'
+ $('selection').textContent=d.issues.length?'오류 '+d.issues.length+'개를 수정한 뒤 추가하세요.':n?'선택 '+n+' / '+checks.length+'개'+omitted+' · '+hint:checks.length?'추가할 엔드포인트를 선택하세요.':'추가하거나 수정할 엔드포인트가 없습니다.'
+ const stage=modal.querySelector('[data-a=stageImport]')
+ stage.disabled=!n||!!d.issues.length
+ if(direct)direct.disabled=stage.disabled
+ const primary=direct||stage
+ primary.textContent=primary.title=n+(direct?'개 바로 등록':'개 초안에 추가')
+ primary.setAttribute('aria-label',primary.title)
  const guide=modal.querySelector('[data-a=completeFields]')
  if(guide)guide.disabled=!n
 }
@@ -2932,6 +3007,24 @@ function stageRegistration(next,first,count){
  $('svcTable')?.querySelector('.active')?.scrollIntoView({block:'nearest'})
  document.querySelector('[data-a=review]')?.focus({preventScroll:true})
  toast('엔드포인트 '+count+'개를 초안에 추가했습니다.')
+}
+async function registerNow(){
+ const w=wizard,d=w.draft,pairs=selectedPairs()
+ check(canRegisterNow(w,pending.length)&&d.service===service&&d.base===rows,'현재 초안과 대상 서비스를 다시 확인하세요.')
+ check(!d.issues.length&&pairs.every(v=>!v.p),'신규 경로만 선택하세요.')
+ const additions=pairs.map(v=>v.next),body=quickPayload(saved,additions)
+ const controls=[...modal.querySelectorAll('input:enabled,button:enabled')]
+ controls.forEach(t=>t.disabled=true)
+ try{
+  const preview=await call(root()+'preview',body)
+  checkQuickChanges(preview.changes,additions)
+  const data=await call(root()+'apply',body)
+  saved=data;rows=clone(data.endpoints);undo=[];current=additions[0].id
+  resetView();overviewQuery=overviewMethod='';emptyOnly=false
+  modal.close();showHome()
+  $('svcTable')?.querySelector('.active')?.scrollIntoView({block:'nearest'})
+  toast('엔드포인트 '+additions.length+'개를 필드 없이 등록했습니다.')
+ }finally{controls.forEach(t=>t.disabled=false)}
 }
 function stageImport(){
  const d=wizard.draft,pairs=selectedPairs()
@@ -3031,6 +3124,8 @@ async function action(a,k){
  case 'editSource':editSource();break
  case 'fixLine':editSource(Number(k));break
  case 'completeFields':completeFields();break
+ case 'scope':toggleScope();break
+ case 'registerNow':return registerNow()
  case 'stageImport':stageImport();break
  case 'undo':if(undo.length){restore(undo.pop());focusEntry()}break
  case 'discard':dialog('모든 변경을 취소할까요?','반영 전 변경 '+pending.length+'건을 버리고 리비전 '+saved.revision+' 상태로 돌아갑니다.',cancel()+btn('discardOK','변경 취소','','danger'));break
@@ -3069,10 +3164,10 @@ document.addEventListener('click',async event=>{
  }
  try{
  if(['pickService','existingService','saveService'].includes(a))busy=true
- if(['apply','review'].includes(a)){busy=true;b.disabled=true;b.textContent='처리 중…'}
+ if(['apply','review','registerNow'].includes(a)){busy=true;b.disabled=true;b.textContent='처리 중…'}
  await action(a,k)
  }catch(e){fail(e)}
- finally{busy=false;if(b&&b.isConnected&&['apply','review'].includes(a)){b.disabled=false;b.textContent=b.title}}
+ finally{busy=false;if(b&&b.isConnected&&['apply','review','registerNow'].includes(a)){b.disabled=false;b.textContent=b.title}}
 })
 document.addEventListener('input',e=>{
  const t=e.target
@@ -3127,7 +3222,7 @@ document.addEventListener('change',async e=>{
 const shortcutMod=/Mac|iPhone|iPad/.test(navigator.platform)?'⌘':'Ctrl'
 const canType=t=>t.matches('input,textarea,select,[contenteditable=true]')
 function shortcutHelp(){
- const keys=[['S','서비스 등록'],['/','서비스 목록에서 서비스 검색'],['Alt + G','붙여넣기 예시 열기·닫기'],['Alt + E','필드 추가 시 추출 결과 수정'],['Alt + 0','필드 보완 중 추가 필드 없음'],['Ctrl / ⌘ + V','컨트롤러에서 경로와 요청·응답 추출'],['N','엔드포인트 등록'],['붙여넣기','자동 분석 후 필요한 다음 입력으로 이동'],['Esc','엔드포인트 등록 이전 단계 또는 닫기'],['Enter','원본 줄바꿈 · 필드 입력 완료'],[shortcutMod+' + Enter','초안 보기 · 선택 항목 초안에 추가'],['Shift + Enter','여러 줄 입력'],['/ 또는 '+shortcutMod+' + K','엔드포인트 검색'],['↑ ↓','검색 결과 또는 필드 간 이동'],['Enter 또는 →','목록에서 상세로 이동 · 필드에서 Enter로 수정'],['← 또는 Esc','필드에서 엔드포인트 목록으로 이동'],['1 / 2','요청 / 응답 필드 보기'],['F','필드 추가'],['E','포커스된 필드 또는 엔드포인트 수정'],[shortcutMod+' + C','포커스된 행의 리소스 ID 복사'],['Delete','포커스된 행의 삭제 확인 창 열기'],[shortcutMod+' + Z','마지막 초안 변경 취소'],[shortcutMod+' + Enter','초안 검토 열기 · 가져오기 선택 완료'],['Esc','열린 창 닫기'],['?','단축키 보기']]
+ const keys=[['S','서비스 등록'],['/','서비스 목록에서 서비스 검색'],['Alt + G','붙여넣기 예시 열기·닫기'],['Alt + E','필드 추가 시 추출 결과 수정'],['Alt + 0','필드 보완 중 추가 필드 없음'],['Ctrl / ⌘ + V','컨트롤러에서 경로와 요청·응답 추출'],['N','엔드포인트 등록'],['Alt + A','Advanced · 요청·응답 필드 포함 전환'],['붙여넣기','자동 분석 후 필요한 다음 입력으로 이동'],['Esc','엔드포인트 등록 이전 단계 또는 닫기'],['Enter','원본 줄바꿈 · 필드 입력 완료'],[shortcutMod+' + Enter','초안 보기 · 등록 창의 기본 동작 실행'],['Shift + Enter','여러 줄 입력'],['/ 또는 '+shortcutMod+' + K','엔드포인트 검색'],['↑ ↓','검색 결과 또는 필드 간 이동'],['Enter 또는 →','목록에서 상세로 이동 · 필드에서 Enter로 수정'],['← 또는 Esc','필드에서 엔드포인트 목록으로 이동'],['1 / 2','요청 / 응답 필드 보기'],['F','필드 추가'],['E','포커스된 필드 또는 엔드포인트 수정'],[shortcutMod+' + C','포커스된 행의 리소스 ID 복사'],['Delete','포커스된 행의 삭제 확인 창 열기'],[shortcutMod+' + Z','마지막 초안 변경 취소'],[shortcutMod+' + Enter','초안 검토 열기 · 가져오기 선택 완료'],['Esc','열린 창 닫기'],['?','단축키 보기']]
  dialog('키보드 단축키','<div class="small muted">글자 단축키는 입력 칸 밖에서 동작합니다.</div>'+keys.map(([k,v])=>'<div class="item row wrap"><span class="grow">'+v+'</span><kbd>'+k+'</kbd></div>').join(''),btn('close','닫기'))
 }
 function focusEntry(){

@@ -7,7 +7,7 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
 const script = html.split('<script>')[1].split('</script>')[0]
 const boundary = script.indexOf("const modal=$('modal')")
 assert.ok(boundary > 0)
-const api = new Function(script.slice(0, boundary) + '\nreturn {parseRouteBatch,looksLikeRouteBatch,batchReady,key,validate,evaluate,fieldsWithParams,field,registrationPlan,newRegistration,mergeEndpoint,parseSpec,endpointDraft,draftPairs,controllerSamples}')()
+const api = new Function(script.slice(0, boundary) + '\nreturn {parseRouteBatch,looksLikeRouteBatch,batchReady,key,validate,evaluate,fieldsWithParams,field,registrationPlan,newRegistration,mergeEndpoint,parseSpec,endpointDraft,draftPairs,controllerSamples,registrationPairs,quickPayload,checkQuickChanges,canRegisterNow}')()
 const parse = (text, rows = []) => api.parseRouteBatch(text, rows)
 const fresh = items => items.filter(api.batchReady).map(item => item.ep)
 
@@ -138,4 +138,58 @@ test('Swagger 병합 시 기존 ID를 지키고 변수명 충돌과 삭제 후�
   const [conflict] = api.draftPairs(spec,draft('GET /orders/{other}').rows,false)
   assert.ok(conflict.conflict)
   assert.deepEqual(conflict.diff,[])
+})
+
+test('같은 원본을 빠른 등록과 Advanced로 전환해도 원본 및 ID가 유지된다', () => {
+  const spec = readFileSync(new URL('../docs/openapi.json',import.meta.url),'utf8')
+  for (const input of [spec, ...Object.values(api.controllerSamples),
+      'GET /items/{id}?page=1', 'POST /notes HTTP/1.1\n\n{"body":"test"}']) {
+    const d = draft(input)
+    const original = structuredClone(d.rows)
+    const quick = api.registrationPairs(d, [], false).map(v => v.next)
+    assert.deepEqual(quick.map(api.key), original.map(api.key))
+    assert.deepEqual(quick.map(e => e.id), original.map(e => e.id))
+    assert.ok(quick.every(e => e.fields.length === 0 && !e.summary && !e.operationId))
+    assert.deepEqual(api.registrationPairs(d, [], true).map(v => v.next), original)
+    assert.deepEqual(d.rows, original)
+  }
+})
+
+test('빠른 등록은 명세에 등장한 기존 엔드포인트와 민감 필드를 변경하지 않는다', () => {
+  const [old] = draft('GET /users/{id}').rows
+  old.fields = api.fieldsWithParams(old, [api.field({pointer:'/phone',sensitive:true})])
+  const saved = {revision:5,endpoints:[old]}
+  const snapshot = structuredClone(saved)
+  const operation = {summary:'새 이름',responses:{204:{description:'OK'}}}
+  const source = JSON.stringify({openapi:'3.0.3',paths:{'/users/{id}':{get:operation,delete:operation}}})
+  const d = draft(source,saved.endpoints)
+  d.prune = true
+  const pairs = api.registrationPairs(d,saved.endpoints,false)
+  const additions = pairs.filter(v => v.diff.length).map(v => v.next)
+  assert.deepEqual(additions.map(api.key), ['DELETE /users/{id}'])
+  const body = api.quickPayload(saved, additions)
+  const diff = api.evaluate(saved,body)
+  assert.equal(diff.length,1)
+  api.checkQuickChanges(diff,additions)
+  assert.deepEqual(body.endpoints[0],snapshot.endpoints[0])
+  assert.deepEqual(saved,snapshot)
+  assert.throws(() => api.evaluate({...saved,revision:6},body))
+  const renamed = draft(source.replaceAll('{id}','{other}'))
+  assert.equal(api.registrationPairs(renamed,[old],false).find(v => v.x.method === 'GET').diff.length,0)
+})
+
+test('바로 등록은 신규 엔드포인트만 허용하고 다른 변경과 잘못된 미리보기를 거절한다', () => {
+  const additions = draft('GET /items\nPOST /items').rows
+  const saved = {revision:1,endpoints:[]}
+  const diff = api.evaluate(saved,api.quickPayload(saved,additions))
+  api.checkQuickChanges(diff,additions)
+  assert.throws(() => api.checkQuickChanges(diff.slice(1),additions))
+  assert.throws(() => api.checkQuickChanges([diff[0],diff[0]],additions))
+  assert.throws(() => api.checkQuickChanges([{...diff[0],kind:'update'},diff[1]],additions))
+  assert.throws(() => api.quickPayload(saved,[]))
+  assert.throws(() => api.quickPayload(saved,[{...additions[0],fields:[api.field()]}]))
+  assert.equal(api.canRegisterNow({},0),true)
+  assert.equal(api.canRegisterNow({advanced:true},0),false)
+  assert.equal(api.canRegisterNow({example:true},0),false)
+  assert.equal(api.canRegisterNow({},1),false)
 })
