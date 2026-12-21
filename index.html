@@ -539,10 +539,8 @@ dialog.wizard.advancedMode{width:min(1024px,96vw)}
 .routeTitle{margin-bottom:6px;gap:3px}
 .routeTitle label{font-weight:650;font-size:1rem}
 .routeTitle button{height:32px}
-.routeInput{display:flex;align-items:start;gap:0;border:1px solid #cdd2df;border-radius:10px;background:#fff;overflow:hidden}
+.routeInput{display:flex;border:1px solid #cdd2df;border-radius:10px;background:#fff;overflow:hidden}
 .routeInput:focus-within{box-shadow:0 0 0 2px #5b51df1f;border-color:var(--brand)}
-.routeInput select{margin:10px 0 10px 10px;width:105px;height:35px;border:none;background-color:#f0f1f7;font:600 .875rem var(--mono);flex:none}
-.routeInput select:disabled{display:none}
 .wizard.quickMode #drop #wi{min-height:102px;height:108px;max-height:30dvh;border:0;box-shadow:none;outline:0;padding:15px 14px;font-size:.9375rem;line-height:1.7}
 .routeHint{margin-top:5px}
 .routeHint button{height:32px}
@@ -584,7 +582,6 @@ dialog.wizard.advancedMode{width:min(1024px,96vw)}
 @media(max-width:760px){
  .modeTop small{max-width:100%;margin-left:0}
  .modeSwitch{width:100%}.modeSwitch button{flex:1;padding:0 5px;min-height:38px}
- .routeInput select{width:86px;margin:9px 0 9px 6px;padding-left:6px}
  .wizard.quickMode #drop #wi,.wizard.advancedMode #drop #wi{font-size:1rem;padding:12px 9px}
  .sourceSplit,.reviewSplit{grid-template-columns:minmax(0,1fr);gap:10px}
  .fileZone{flex-direction:row;min-height:54px;padding:9px;gap:8px}
@@ -2123,7 +2120,7 @@ async function wizardAction(a,k){
   if(input===$('wi')&&modal.open)acceptPaste(text)
   return
  }
- if(a==='wizClear'){if(w.view==='start'){w.draft=null;w.example=false;w.state.method=$('wm').value} $('wi').value='';wizardPreview();$('wi').focus();return}
+ if(a==='wizClear'){if(w.view==='start'){w.draft=null;w.example=false;if(!w.advanced)w.state.method='GET'} $('wi').value='';wizardPreview();$('wi').focus();return}
  if(a==='wizTrial'){
   w.example=true
   acceptPaste(w.task?trialParts[w.task.model]:trialSource)
@@ -2923,13 +2920,13 @@ function removeResource(id,isField){
 }
 const example={openapi:'3.1.0',info:{title:'회원 API',version:'1.1'},paths:{'/v1/members/{memberId}':{get:{tags:['회원'],operationId:'getMemberById',summary:'회원 상세 조회',parameters:[{in:'path',name:'memberId',required:true,schema:{type:'string'},description:'리소스 식별자'}],responses:{200:{description:'조회 성공',content:{'application/json':{schema:{$ref:'#/components/schemas/Member'}}}}}}},'/v1/members/search':{post:{tags:['회원'],summary:'회원 검색',operationId:'searchMembers',requestBody:{content:{'application/json':{schema:{type:'object',properties:{keyword:{type:'string',description:'검색어'}}}}}},responses:{200:{description:'검색 성공',content:{'application/json':{schema:{type:'array',items:{$ref:'#/components/schemas/Member'}}}}}}}}},components:{schemas:{Member:{type:'object',required:['id','email'],properties:{id:{type:'integer',description:'회원 고유 ID'},email:{type:'string',format:'email',description:'연락용 이메일','x-sensitive':true},grade:{type:'string',description:'회원 등급'}}}}}}
 function analyzeSource(files=[]){
- const w=wizard,raw=$('wi').value,method=$('wm').value
+ const raw=$('wi').value,method=wizard.state.method
  const draft=endpointDraft(raw,method,rows,files)
  rememberDraft(draft,files)
  drawDraft()
 }
 function rememberDraft(draft,files){
- const w=wizard,raw=$('wi').value,method=$('wm').value
+ const w=wizard,raw=$('wi').value,method=w.state.method
  const selected=draftSelection(draft,w.draft)
  w.draft={...draft,raw,method,fileCount:files.length,service,base:rows,prune:false,selected}
 }
@@ -2965,7 +2962,6 @@ function toggleScope(){
  w.advanced=!w.advanced
  if(w.draft)w.draft.prune=false
  if(w.view==='start'&&!w.live){
-  w.state.method=$('wm').value
   drawSource(input.value,false,w.state.method)
   $('wi').setSelectionRange(start,end)
  }else{
@@ -2983,19 +2979,19 @@ function drawSource(raw,ready=false,defaultMethod=wizard.draft?.method||wizard.s
  const w=wizard,quick=!w.advanced
  w.live=false
  guideTarget=quick?'route':'controller';guideKinds.route='여러 경로';guideMode='closed'
- const method=select('wm','기본 메서드',methods,defaultMethod)
+ w.state.method=defaultMethod
  const file='<input id="file" hidden type="file" multiple accept=".json,application/json">'
  const clear=btn('wizClear','입력 비우기','x','icon')
  const paste=btn('wizPaste','클립보드 붙여넣기','clipboard-paste','icon')
  const primary=quick?
-  '<div id="drop"><div class="row wrap routeTitle"><label class="grow" for="wi">메서드와 경로</label>'+btn('sampleSource','예시 넣기','','link','0')+paste+clear+'</div>'+
-  '<div class="routeInput">'+method+codeBox('wi','엔드포인트 원본','/orders\nPOST /orders\nGET /orders/{id}')+'</div>'+
+  '<div id="drop"><div class="row wrap routeTitle"><label class="grow" for="wi">경로 목록</label>'+btn('sampleSource','예시 넣기','','link','0')+paste+clear+'</div>'+
+  '<div class="routeInput">'+codeBox('wi','엔드포인트 원본','GET /orders\npost /orders\n/orders/:id')+'</div>'+
   '<div class="row wrap routeHint"><small id="wReport" role="status" class="grow"></small>'+btn('chooseFile','JSON 파일','file-up','plain')+file+'</div></div><div id="liveRoutes" hidden></div>':
   '<div class="wPrompt"><label for="wi">엔드포인트와 요청·응답 필드</label><small>컨트롤러와 DTO를 함께 붙여넣거나 명세 파일을 선택하세요. 빠진 필드는 초안에서 보완할 수 있습니다.</small></div>'+
   '<div id="drop" class="sourceSplit"><div><div class="row sourceCaption"><b>코드 · JSON 원본</b><span class="push"></span>'+paste+clear+'</div>'+
   codeBox('wi','엔드포인트 원본','@PostMapping("/orders")\nfun create(@RequestBody body: OrderRequest): OrderResponse\n\ndata class OrderRequest(val sku: String, val qty: Int)\ndata class OrderResponse(val id: Long)')+'</div>'+
   '<button type="button" data-a="chooseFile" class="fileZone">'+icon('cloud-upload')+'<strong>JSON 파일 선택</strong><span>또는 여기에 끌어 놓기</span><small>OpenAPI · Swagger<br>여러 파일 합계 10 MB</small></button>'+file+'</div>'+
-  '<div class="row wrap sourceHint"><small id="wReport" class="grow" role="status"></small><label class="row">메서드 생략 시 '+method+'</label></div>'+
+  '<div class="row wrap sourceHint"><small id="wReport" class="grow" role="status"></small><label class="row">메서드 생략 시 '+select('wm','기본 메서드',methods,defaultMethod)+'</label></div>'+
   '<div class="row wrap sourceExamples"><small>예시</small>'+btn('sampleSource','컨트롤러 코드','','plain','1')+btn('sampleSource','JSON 명세','','plain','2')+'<span class="grow"></span>'+guideToggleButton()+'</div>'+guideBox()
  $('wizard').innerHTML=scopePanel()+primary
  $('wi').value=raw
@@ -3010,10 +3006,7 @@ function sourceFooter(enabled){
 }
 function routeTools(){
  const text=$('wi').value.trim()
- const explicit=text&&text.split(/\r?\n/).filter(s=>s.trim()).every(s=>/^\s*[a-z]+\s+\//i.test(s))
- $('wm').disabled=!!explicit
- $('wm').title='메서드를 생략한 행에 적용'
- $('wReport').textContent=!text?'한 줄에 경로 하나 · 코드나 명세에서도 경로만 추출합니다.':explicit?'한 줄에 경로 하나 · 필드 없이 등록':'메서드를 생략한 줄에는 '+$('wm').value+' 적용 · Enter로 줄바꿈'
+ $('wReport').textContent='한 줄에 하나씩 입력 · 메서드 생략 시 '+wizard.state.method+(text?' · 필드 없이 등록':' · 코드와 명세도 붙여넣기 가능')
  for(const b of modal.querySelectorAll('[data-a=sampleSource]'))b.hidden=!!text
 }
 function livePreview(text){
@@ -3021,10 +3014,9 @@ function livePreview(text){
  w.live=false
  $('liveRoutes').hidden=true
  $('liveRoutes').replaceChildren()
- routeTools()
  if(text&&text.length<=200000&&/^(?:[a-z]+[ \t]+)?\//i.test(text)&&!/[?#]/.test(text)&&!/\sHTTP\/\d/i.test(text)){
   try{
-   const draft=endpointDraft($('wi').value,$('wm').value,rows)
+   const draft=endpointDraft($('wi').value,w.state.method,rows)
    if(draft.version==='경로 목록'){
     rememberDraft(draft,[])
     renderRoutes()
@@ -3032,6 +3024,7 @@ function livePreview(text){
    }
   }catch(err){$('err').textContent=err.message}
  }
+ routeTools()
  if(text)$('wReport').textContent='초안에서 메서드와 경로만 확인합니다.'
  sourceFooter(!!text)
 }
@@ -3274,7 +3267,7 @@ async function action(a,k){
  case 'sampleSource':
   if(!$('wi').value.trim()){
    wizard.example=true
-   acceptPaste([routeBatchSample,controllerSamples['Spring · Kotlin'],str(example)][Number(k)])
+   acceptPaste(['/v1/orders\npost /v1/orders\nPATCH /v1/orders/:id',controllerSamples['Spring · Kotlin'],str(example)][Number(k)])
   }
   break
  case 'editSource':editSource();break
@@ -3335,6 +3328,7 @@ document.addEventListener('input',e=>{
  if(t.id==='svcQuery'){serviceQuery=t.value;listScroll=0;renderDirectory();return}
  if(t.id==='routeQuery'){overviewQuery=t.value;tableScroll=0;overviewTable();return}
  if(t.id==='newCode'&&!t.readOnly){$('err').textContent='';checkServiceCode();return}
+ if(t.id==='wm')wizard.state.method=t.value
  if(['wi','wl','ws','wm'].includes(t.id)){wizardPreview();return}
  if(['wTag','wOp'].includes(t.id)){
   wizard.meta.get(wizard.route)[t.id==='wTag'?'tag':'operationId']=t.value.trim()

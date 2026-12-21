@@ -214,3 +214,13 @@ test('입력 중 순서를 바꾸거나 새 경로를 붙여도 직접 제외한
   const selected = api.draftSelection(draft, previous)
   assert.deepEqual(draft.rows.filter(x => selected.has(x.id)).map(api.key), ['GET /a','DELETE /b'])
 })
+
+test('빠른 등록은 혼합 목록을 한 줄씩 자동 변환하고 정규화 후 중복을 제외한다', () => {
+  const raw = '/orders\r\npost\t/orders\r\n\nPATCH /orders/:id\npatch /orders/{id}'
+  const draft = api.endpointDraft(raw, 'GET', [])
+  const routes = api.registrationPairs(draft, [], false).map(p => p.next)
+  assert.deepEqual(routes.map(api.key), ['GET /orders','POST /orders','PATCH /orders/{id}'])
+  assert.equal(draft.skipped.length, 1)
+  assert.equal(draft.issues.length, 0)
+  assert.ok(routes.every(route => route.fields.length === 0))
+})
