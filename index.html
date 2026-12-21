@@ -509,8 +509,6 @@ dialog.guideOnly{width:min(902px,96vw)}
 .firstLinks{justify-content:center}
 .wizard #drop #wi{height:clamp(150px,23dvh,260px);resize:vertical;white-space:pre}
 #drop.over textarea{background:#f3f1ff;border-color:var(--brand)}
-.inside .sourceHint>label{flex:none;font-size:.875rem;color:var(--muted)}
-.sourceHint select{width:110px;height:34px}
 .sourceExamples{border-top:1px solid var(--line);padding-top:10px;gap:6px}
 .sourceExamples button.plain{background:#f4f5fa;font-size:.875rem;padding:0 10px;height:34px}
 .sourceExamples button.plain:hover{background:#eceafd;color:var(--brand)}
@@ -521,7 +519,6 @@ dialog.guideOnly{width:min(902px,96vw)}
 @media(max-width:700px){
  .sourceExamples .grow,.wizard footer:has([data-a=stageImport]) .push{display:none}
  .sourceExamples button.plain{padding:0 6px}
- .wizard .sourceHint{gap:5px}.sourceHint #wReport{flex-basis:170px}.sourceHint label{margin-left:auto}
  .wizard #drop #wi{font-size:1rem}
  .draftHeader{padding:10px}
  .wizard footer:has([data-a=stageImport]){gap:5px;padding:10px}
@@ -1337,6 +1334,18 @@ function looksLikeRouteBatch(source){
 }
 function normalizeManualPath(path){return path.replace(/\/:([A-Za-z_]\w*)(?=\/|$)/g,'/{$1}')}
 function manualTag(path){return path.split('/').find(x=>x&&!/^v\d+(?:\.\d+)?$/i.test(x)&&!x.includes('{'))||'기타'}
+function parseMethodPath(line,fallback,original=''){
+ const parts=line.trim().split(/\s+/)
+ if(fallback&&parts.length===1&&parts[0].startsWith('/'))parts.unshift(fallback)
+ check(parts.length===2,'한 줄에 POST /orders처럼 메서드와 경로를 입력하세요.')
+ // Keep extension verbs imported from a specification, including their casing.
+ const method=original&&parts[0].toUpperCase()===original.toUpperCase()?original:parts[0].toUpperCase()
+ check(methods.includes(method)||!!original&&method===original,'지원하지 않는 메서드입니다. '+method)
+ const path=normalizeManualPath(parts[1])
+ check(/^\/(?!\/)/.test(path),'경로는 /로 시작해야 합니다.')
+ check(!/[?#]/.test(path),'쿼리와 # 부분을 제거하세요.')
+ return {method,path}
+}
 function parseRouteBatch(source,existing,defaultMethod){
  check(source.length<=200000,'20만 자 이하로 나누어 입력하세요.')
  const known=new Set(existing.map(routePattern)),seen=new Map(),items=[]
@@ -1347,13 +1356,7 @@ function parseRouteBatch(source,existing,defaultMethod){
   const item={line:i+1}
   items.push(item)
   try{
-   const parts=line.split(/\s+/)
-   if(defaultMethod&&parts.length===1&&line.startsWith('/'))parts.unshift(defaultMethod)
-   check(parts.length===2,'경로 뒤의 설명은 공백과 #으로 구분하세요.')
-   const method=parts[0].toUpperCase(),path=normalizeManualPath(parts[1])
-   check(methods.includes(method),'지원하지 않는 메서드입니다.')
-   check(/^\/(?!\/)/.test(path),'경로는 /로 시작해야 합니다.')
-   check(!/[?#]/.test(path),'쿼리와 # 부분을 제거하세요.')
+   const {method,path}=parseMethodPath(line,defaultMethod)
    const ep=endpoint(method,path,summary,manualTag(path))
    validate([ep])
    const signature=routePattern(ep)
@@ -1804,7 +1807,7 @@ function guideExample(target,kind,loc='body',status='200',media='application/jso
   const note=({
    'cURL':'명령을 실행하지 않습니다. 헤더와 쿼리 값은 제외하고 본문에서 필드만 추출합니다.',
    '경로':'{orderId}는 필수 경로 변수입니다. expand는 값 없이 쿼리 이름만 남습니다.',
-   'URL':'호스트와 쿼리 값은 제외합니다. 메서드는 현재 선택을 따릅니다.',
+   'URL':'호스트와 쿼리 값은 제외합니다. 메서드를 생략하면 GET을 적용합니다.',
    'HTTP 요청':'요청 줄에서 메서드와 경로를 읽고, 빈 줄 다음에 있는 본문에서 필드를 찾습니다.',
    '여러 경로':'# 뒤의 설명도 저장합니다. 필요한 경로에만 필드를 추가할 수 있습니다.'
   })[kind]
@@ -1940,9 +1943,9 @@ const trialParts={
 const sideLabel=d=>d==='request'?'요청':'응답'
 const wButton=(name,label,cls='',id='')=>btn('wiz'+name,label,'',cls,String(id))
 const wItem=()=>wizard.plan?.items.find(x=>x.route===wizard.route)
-function quickForm(initial='',method='GET',group='',example=false,advanced=false){
+function quickForm(initial='',{group='',example=false,advanced=false}={}){
  clearEdits();resetGuide()
- wizard={state:newRegistration('',method),route:'',view:'start',task:null,history:[],edits:new Map(),meta:new Map(),example,group,advanced,plan:null}
+ wizard={state:newRegistration(),route:'',view:'start',task:null,history:[],edits:new Map(),meta:new Map(),example,group,advanced,plan:null}
  dialog('엔드포인트 등록','<div id="wizard"></div>','<span></span>',true)
  modal.classList.add('sourceMode','wizard')
  drawWizard()
@@ -2126,7 +2129,7 @@ function finishWizard(again=false){
  if(busy||w.view!=='review'||w.plan.waiting.length||!wizardCheck())return
  const added=wizardValues()
  stageRegistration([...rows,...added],added[0],added.length)
- if(again)quickForm('',added[0].method,w.group,false,true)
+ if(again)quickForm('',{group:w.group,advanced:true})
 }
 function wizardSelect(index,checked){
  const w=wizard,route=w.plan.items[index].route
@@ -2156,7 +2159,7 @@ async function wizardAction(a,k){
   if(input===$('wi')&&modal.open)acceptPaste(text)
   return
  }
- if(a==='wizClear'){if(w.view==='start'){w.draft=null;w.example=false;if(!w.advanced)w.state.method='GET'} $('wi').value='';wizardPreview();$('wi').focus();return}
+ if(a==='wizClear'){if(w.view==='start'){w.draft=null;w.example=false} $('wi').value='';wizardPreview();$('wi').focus();return}
  if(a==='wizTrial'){
   w.example=true
   acceptPaste(w.task?trialParts[w.task.model]:trialSource)
@@ -2169,7 +2172,7 @@ async function wizardAction(a,k){
  }
  if(a==='wizOrigin'){
   const raw=[w.state.source,...w.state.models].join('\n\n')
-  quickForm('',w.state.method,w.group,w.example,true)
+  quickForm('',{group:w.group,example:w.example,advanced:true})
   $('wi').value=raw;wizardPreview();$('wi').select();return
  }
  if(a==='wizRoute'){
@@ -2192,8 +2195,8 @@ async function wizardAction(a,k){
  }
 }
 function wizardFromGuide(sample,target){
- if(target==='controller'||target==='route')return quickForm(sample.text,'GET','',true)
- quickForm('/v1/orders',target==='request'?'POST':'GET','',true,true)
+ if(target==='controller'||target==='route')return quickForm(sample.text,{example:true})
+ quickForm(target==='request'?'POST /v1/orders':'GET /v1/orders',{example:true,advanced:true})
  if(wizard.view==='draft')completeFields()
  if(target==='response'&&wizard.task?.direction==='request')wizardAction('wizNone')
  if($('wi'))acceptPaste(sample.text)
@@ -2635,7 +2638,7 @@ function renderGuide(){
  let loc=mx?$('ml').value:$('wl')?.value||wizard?.task?.location||'body'
  if(kind==='URL 폼'&&!mx&&loc==='body')loc='formData'
  const status=($('ms')||$('ws'))?.value.trim()||wizard?.task?.status||'200'
- const picked=guideExample(target,kind,loc,status,$('mm')?.value||'application/json',$('wm')?.value||'GET')
+ const picked=guideExample(target,kind,loc,status,$('mm')?.value||'application/json')
  if(wi&&wizard.task?.model&&Object.hasOwn(examples,kind)&&!kind.startsWith('JSON')){
   const model=wizard.task.model
   if(target==='request'&&model==='Item')picked.text=picked.text.replace(/\bItem\b/g,'LineItem')
@@ -2680,7 +2683,7 @@ function guideToggleButton(){
 }
 function guideFromHash(hash=location.hash){
  if(!modal.open&&['#quick','#quick/demo','#quick/advanced'].includes(hash)){
-  quickForm('','GET','',false,hash==='#quick/advanced')
+  quickForm('',{advanced:hash==='#quick/advanced'})
   if(hash==='#quick/demo')wizardAction('wizTrial')
   return
  }
@@ -2881,11 +2884,12 @@ function resourceIdRow(id,kind){
 }
 function editEndpoint(isNew){
  editor=isNew?endpoint('GET',''):editorEndpoint()
- dialog(isNew?'엔드포인트 추가':'엔드포인트 수정','<div class="stack"><div class="row"><label style="flex:0 0 116px">메서드'+select('em','메서드',[...new Set([...methods,editor.method])],editor.method)+'</label>'+input('ep','경로',editor.path,'/v1/members/{memberId}')+'</div><small>첫 필드가 있으면 경로 변수를 필수 path 필드로 관리합니다.</small>'+input('es','이름 · 설명',editor.summary,'회원 상세 조회')+input('et','그룹',editor.tag,'회원')+input('eo','operationId',editor.operationId,'getMemberById')+(!isNew?resourceIdRow(editor.id,'엔드포인트')+'<div class="notice">메서드와 경로를 수정해도 ID를 유지합니다. 경로에서 사라진 변수는 삭제 검토에 포함됩니다.</div>':'')+'</div>',(isNew||wizard?.editing?'':btn('delEnd','삭제','trash-2','plain red',editor.id)+'<span class="push"></span>')+cancel()+btn('saveEnd',isNew?'추가':'수정 완료','','primary'))
+ dialog(isNew?'엔드포인트 추가':'엔드포인트 수정','<div class="stack"><label>메서드와 경로<input id="ep" class="mono" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="epHint" value="'+esc(isNew?'':key(editor))+'" placeholder="POST /orders"></label><small id="epHint">경로만 입력하면 '+esc(editor.method)+' 메서드를 '+(isNew?'적용합니다.':'유지합니다.')+'</small>'+input('es','이름 · 설명',editor.summary,'회원 상세 조회')+input('et','그룹',editor.tag,'회원')+input('eo','operationId',editor.operationId,'getMemberById')+(!isNew?resourceIdRow(editor.id,'엔드포인트')+'<div class="notice">메서드와 경로를 수정해도 ID를 유지합니다. 경로에서 사라진 변수는 삭제 검토에 포함됩니다.</div>':'')+'</div>',(isNew||wizard?.editing?'':btn('delEnd','삭제','trash-2','plain red',editor.id)+'<span class="push"></span>')+cancel()+btn('saveEnd',isNew?'추가':'수정 완료','','primary'))
  $('ep').focus()
+ if(!isNew)$('ep').setSelectionRange(editor.method.length+1,key(editor).length)
 }
 function saveEndpoint(){
- const e={...editor,method:$('em').value,path:normalizeManualPath($('ep').value.trim()),summary:$('es').value.trim(),tag:$('et').value.trim(),operationId:$('eo').value.trim()}
+ const e={...editor,...parseMethodPath($('ep').value,editor.method,editor.method),summary:$('es').value.trim(),tag:$('et').value.trim(),operationId:$('eo').value.trim()}
  const params=new Set([...e.path.matchAll(/{([^}]+)}/g)].map(m=>'/'+encode(m[1])))
  e.fields=e.fields.filter(f=>f.location!=='path'||params.has(f.pointer))
  if(editor.fields.length||!editor.path)for(const p of params)if(!e.fields.some(f=>f.location==='path'&&f.pointer===p))e.fields.push(field({pointer:p,direction:'request',location:'path',status:'',media:'',required:true}))
@@ -2998,9 +3002,9 @@ function scopePanel(){
  modal.classList.toggle('quickMode',!w.advanced)
  modal.classList.toggle('advancedMode',w.advanced)
  if(w.view==='draft'&&needsReview(w.draft))return '<div class="row wrap modeTop"><small>원본 입력　›　<strong>경로·필드 검토</strong></small><small class="break">'+esc(serviceName(service))+'</small></div>'
- const buttons=[['list','빠른 등록'],['layers','Advanced']].map(([ic,label],i)=>
-  '<button type="button" data-a="scope" data-key="'+i+'" aria-pressed="'+(!!i===w.advanced)+'" title="'+(i?'요청·응답 필드 포함':'엔드포인트만 등록')+' (Alt+A)">'+icon(ic)+label+'</button>').join('')
- return '<div class="row wrap modeTop"><div class="modeSwitch row" id="scopeSwitch" role="group" aria-label="등록 범위">'+buttons+'</div><small class="row push break">'+icon('server')+esc(serviceName(service))+'</small></div>'
+ const buttons=[['list','빠른 등록'],['layers','고급 등록']].map(([ic,label],i)=>
+  '<button type="button" data-a="scope" data-key="'+i+'" aria-pressed="'+(!!i===w.advanced)+'" title="'+(i?'코드 편집기와 파일 드롭 영역':'경로 목록 빠른 입력')+' (Alt+A)">'+icon(ic)+label+'</button>').join('')
+ return '<div class="row wrap modeTop"><div class="modeSwitch row" id="scopeSwitch" role="group" aria-label="등록 방식">'+buttons+'</div><small class="row push break">'+icon('server')+esc(serviceName(service))+'</small></div>'
 }
 function toggleScope(){
  const w=wizard
@@ -3010,7 +3014,7 @@ function toggleScope(){
  w.advanced=!w.advanced
  if(w.draft)w.draft.prune=false
  if(w.view==='start'&&!w.live){
-  drawSource(input.value,false,w.state.method)
+  drawSource(input.value)
   $('wi').setSelectionRange(start,end)
  }else{
   w.view='draft'
@@ -3023,11 +3027,10 @@ function toggleScope(){
   }else (modal.querySelector('[data-a=inspectDraft][aria-pressed=true]')||modal.querySelector('#scopeSwitch [aria-pressed=true]'))?.focus({preventScroll:true})
  }
 }
-function drawSource(raw,ready=false,defaultMethod=wizard.draft?.method||wizard.state.method){
+function drawSource(raw,ready=false){
  const w=wizard,quick=!w.advanced
  w.live=false
  guideTarget=quick?'route':'controller';guideKinds.route='여러 경로';guideMode='closed'
- w.state.method=defaultMethod
  const file='<input id="file" hidden type="file" multiple accept=".json,application/json">'
  const clear=btn('wizClear','입력 비우기','x','icon')
  const paste=btn('wizPaste','클립보드 붙여넣기','clipboard-paste','icon')
@@ -3039,7 +3042,7 @@ function drawSource(raw,ready=false,defaultMethod=wizard.draft?.method||wizard.s
   '<div id="drop" class="sourceSplit"><div><div class="row sourceCaption"><b>코드 · JSON 원본</b><span class="push"></span>'+paste+clear+'</div>'+
   codeBox('wi','엔드포인트 원본','@PostMapping("/orders")\nfun create(@RequestBody body: OrderRequest): OrderResponse\n\ndata class OrderRequest(val sku: String, val qty: Int)\ndata class OrderResponse(val id: Long)')+'</div>'+
   '<button type="button" data-a="chooseFile" class="fileZone">'+icon('cloud-upload')+'<strong>JSON 파일 선택</strong><span>또는 여기에 끌어 놓기</span><small>OpenAPI · Swagger<br>여러 파일 합계 10 MB</small></button>'+file+'</div>'+
-  '<div class="row wrap sourceHint"><small id="wReport" class="grow" role="status"></small><label class="row">메서드 생략 시 '+select('wm','기본 메서드',methods,defaultMethod)+'</label></div>'+
+  '<small id="wReport" role="status"></small>'+
   '<div class="row wrap sourceExamples"><small>예시</small>'+btn('sampleSource','컨트롤러 코드','','plain','1')+btn('sampleSource','JSON 명세','','plain','2')+'<span class="grow"></span>'+guideToggleButton()+'</div>'+guideBox()
  $('wizard').innerHTML=scopePanel()+primary
  $('wi').value=raw
@@ -3438,8 +3441,7 @@ document.addEventListener('input',e=>{
  if(t.id==='svcQuery'){serviceQuery=t.value;listScroll=0;renderDirectory();return}
  if(t.id==='routeQuery'){overviewQuery=t.value;tableScroll=0;overviewTable();return}
  if(t.id==='newCode'&&!t.readOnly){$('err').textContent='';checkServiceCode();return}
- if(t.id==='wm')wizard.state.method=t.value
- if(['wi','wl','ws','wm'].includes(t.id)){wizardPreview();return}
+ if(['wi','wl','ws'].includes(t.id)){wizardPreview();return}
  if(['wTag','wOp'].includes(t.id)){
   wizard.meta.get(wizard.route)[t.id==='wTag'?'tag':'operationId']=t.value.trim()
   wizardCheck();return
@@ -3483,7 +3485,7 @@ document.addEventListener('change',async e=>{
 const shortcutMod=/Mac|iPhone|iPad/.test(navigator.platform)?'⌘':'Ctrl'
 const canType=t=>t.matches('input,textarea,select,[contenteditable=true]')
 function shortcutHelp(){
- const keys=[['S','서비스 등록'],['/','서비스 목록에서 서비스 검색'],['Alt + G','붙여넣기 예시 열기·닫기'],['Alt + E','필드 추가 시 추출 결과 수정'],['Alt + 0','필드 보완 중 추가 필드 없음'],['Ctrl / ⌘ + V','원본 붙여넣기 · Advanced에서 필드 포함'],['N','엔드포인트 등록'],['Alt + A','Advanced · 요청·응답 필드 포함 전환'],['붙여넣기','자동 분석 후 필요한 다음 입력으로 이동'],['Esc','엔드포인트 등록 이전 단계 또는 닫기'],['Enter','원본 줄바꿈 · 필드 입력 완료'],[shortcutMod+' + Enter','등록 창의 기본 버튼 실행 · 바로 등록은 즉시 저장'],['Shift + Enter','여러 줄 입력'],['/ 또는 '+shortcutMod+' + K','엔드포인트 검색'],['↑ ↓','검색 결과, Advanced 경로 또는 필드 간 이동'],['Enter 또는 →','목록에서 상세로 이동 · 필드에서 Enter로 수정'],['← 또는 Esc','필드에서 엔드포인트 목록으로 이동'],['1 / 2','요청 / 응답 필드 보기'],['F','필드 추가'],['E','포커스된 필드 또는 엔드포인트 수정'],[shortcutMod+' + C','포커스된 행의 리소스 ID 복사'],['Delete','포커스된 행의 삭제 확인 창 열기'],[shortcutMod+' + Z','마지막 초안 변경 취소'],[shortcutMod+' + Enter','초안 검토 열기 · 가져오기 선택 완료'],['Esc','열린 창 닫기'],['?','단축키 보기']]
+ const keys=[['S','서비스 등록'],['/','서비스 목록에서 서비스 검색'],['Alt + G','붙여넣기 예시 열기·닫기'],['Alt + E','필드 추가 시 추출 결과 수정'],['Alt + 0','필드 보완 중 추가 필드 없음'],['Ctrl / ⌘ + V','코드·명세 붙여넣기 · 요청과 응답 필드 자동 추출'],['N','엔드포인트 등록'],['Alt + A','빠른 등록과 고급 등록 전환'],['붙여넣기','자동 분석 후 필요한 다음 입력으로 이동'],['Esc','엔드포인트 등록 이전 단계 또는 닫기'],['Enter','원본 줄바꿈 · 필드 입력 완료'],[shortcutMod+' + Enter','등록 창의 기본 버튼 실행 · 바로 등록은 즉시 저장'],['Shift + Enter','여러 줄 입력'],['/ 또는 '+shortcutMod+' + K','엔드포인트 검색'],['↑ ↓','검색 결과, 검토할 경로 또는 필드 간 이동'],['Enter 또는 →','목록에서 상세로 이동 · 필드에서 Enter로 수정'],['← 또는 Esc','필드에서 엔드포인트 목록으로 이동'],['1 / 2','요청 / 응답 필드 보기'],['F','필드 추가'],['E','포커스된 필드 또는 엔드포인트 수정'],[shortcutMod+' + C','포커스된 행의 리소스 ID 복사'],['Delete','포커스된 행의 삭제 확인 창 열기'],[shortcutMod+' + Z','마지막 초안 변경 취소'],[shortcutMod+' + Enter','초안 검토 열기 · 가져오기 선택 완료'],['Esc','열린 창 닫기'],['?','단축키 보기']]
  dialog('키보드 단축키','<div class="small muted">글자 단축키는 입력 칸 밖에서 동작합니다.</div>'+keys.map(([k,v])=>'<div class="item row wrap"><span class="grow">'+v+'</span><kbd>'+k+'</kbd></div>').join(''),btn('close','닫기'))
 }
 function focusEntry(){

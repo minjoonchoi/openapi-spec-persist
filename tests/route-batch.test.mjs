@@ -7,7 +7,7 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
 const script = html.split('<script>')[1].split('</script>')[0]
 const boundary = script.indexOf("const modal=$('modal')")
 assert.ok(boundary > 0)
-const api = new Function(script.slice(0, boundary) + '\nreturn {parseRouteBatch,looksLikeRouteBatch,batchReady,key,validate,evaluate,fieldsWithParams,field,registrationPlan,newRegistration,mergeEndpoint,parseSpec,endpointDraft,draftPairs,controllerSamples,registrationPairs,quickPayload,checkQuickChanges,canRegisterNow,draftSelection,needsReview,updateCandidate}')()
+const api = new Function(script.slice(0, boundary) + '\nreturn {parseMethodPath,parseRouteBatch,looksLikeRouteBatch,batchReady,key,validate,evaluate,fieldsWithParams,field,registrationPlan,newRegistration,mergeEndpoint,parseSpec,endpointDraft,draftPairs,controllerSamples,registrationPairs,quickPayload,checkQuickChanges,canRegisterNow,draftSelection,needsReview,updateCandidate}')()
 const parse = (text, rows = []) => api.parseRouteBatch(text, rows)
 const fresh = items => items.filter(api.batchReady).map(item => item.ep)
 
@@ -258,4 +258,17 @@ test('빠른 등록은 혼합 목록을 한 줄씩 자동 변환하고 정규화
   assert.equal(draft.skipped.length, 1)
   assert.equal(draft.issues.length, 0)
   assert.ok(routes.every(route => route.fields.length === 0))
+})
+
+test('한 줄 편집은 기존 메서드를 보존하고 명시한 메서드만 바꾼다', () => {
+  assert.deepEqual(api.parseMethodPath('/new', 'POST','POST'), {method:'POST', path:'/new'})
+  assert.deepEqual(api.parseMethodPath(' patch  /orders/:id ', 'POST','POST'), {method:'PATCH', path:'/orders/{id}'})
+  assert.deepEqual(api.parseMethodPath('PROPFIND /items','PROPFIND','PROPFIND'), {method:'PROPFIND',path:'/items'})
+  assert.throws(()=>api.parseMethodPath('WRONG /items','POST','POST'), /메서드/)
+  assert.throws(()=>api.parseMethodPath('GET /a /b','POST','POST'), /한 줄/)
+})
+
+test('등록 화면은 한글 모드 이름을 사용하고 메서드 선택기를 만들지 않는다', () => {
+  assert.match(html, /고급 등록/)
+  assert.doesNotMatch(html, /Advanced|select\('(wm|em)'/)
 })
