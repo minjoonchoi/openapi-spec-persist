@@ -7,7 +7,7 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
 const script = html.split('<script>')[1].split('</script>')[0]
 const boundary = script.indexOf("const modal=$('modal')")
 assert.ok(boundary > 0)
-const api = new Function(script.slice(0, boundary) + '\nreturn {parseRouteBatch,looksLikeRouteBatch,batchReady,key,validate,evaluate,fieldsWithParams,field,registrationPlan,newRegistration,mergeEndpoint,parseSpec,endpointDraft,draftPairs,controllerSamples,registrationPairs,quickPayload,checkQuickChanges,canRegisterNow,draftSelection}')()
+const api = new Function(script.slice(0, boundary) + '\nreturn {parseRouteBatch,looksLikeRouteBatch,batchReady,key,validate,evaluate,fieldsWithParams,field,registrationPlan,newRegistration,mergeEndpoint,parseSpec,endpointDraft,draftPairs,controllerSamples,registrationPairs,quickPayload,checkQuickChanges,canRegisterNow,draftSelection,needsReview,updateCandidate}')()
 const parse = (text, rows = []) => api.parseRouteBatch(text, rows)
 const fresh = items => items.filter(api.batchReady).map(item => item.ep)
 
@@ -140,42 +140,77 @@ test('Swagger 병합 시 기존 ID를 지키고 변수명 충돌과 삭제 후�
   assert.deepEqual(conflict.diff,[])
 })
 
-test('같은 원본을 빠른 등록과 Advanced로 전환해도 원본 및 ID가 유지된다', () => {
+test('코드·명세와 HTTP 입력은 빠른 등록에서도 전체 필드를 유지하고 즉시 저장하지 않는다', () => {
   const spec = readFileSync(new URL('../docs/openapi.json',import.meta.url),'utf8')
   for (const input of [spec, ...Object.values(api.controllerSamples),
       'GET /items/{id}?page=1', 'POST /notes HTTP/1.1\n\n{"body":"test"}']) {
     const d = draft(input)
     const original = structuredClone(d.rows)
-    const quick = api.registrationPairs(d, [], false).map(v => v.next)
-    assert.deepEqual(quick.map(api.key), original.map(api.key))
-    assert.deepEqual(quick.map(e => e.id), original.map(e => e.id))
-    assert.ok(quick.every(e => e.fields.length === 0 && !e.summary && !e.operationId))
-    assert.deepEqual(api.registrationPairs(d, [], true).map(v => v.next), original)
+    assert.equal(api.needsReview(d),true)
+    assert.equal(api.canRegisterNow({draft:d},0),false)
+    for (const advanced of [false,true]) {
+      assert.deepEqual(api.registrationPairs(d, [], advanced).map(v => v.next), original)
+    }
     assert.deepEqual(d.rows, original)
   }
 })
 
-test('빠른 등록은 명세에 등장한 기존 엔드포인트와 민감 필드를 변경하지 않는다', () => {
+test('목록의 설명은 저장하되 해시 단독 행은 건너뛰고 원문 행 번호와 설명 내 해시는 유지한다', () => {
+  const raw = '# 주문\n/orders # 목록 조회\npost /orders\t#생성 #1\nPATCH /orders/:id # 주문 변경'
+  const d = draft(raw)
+  assert.equal(api.canRegisterNow({draft:d},0),true)
+  const endpoints = api.registrationPairs(d,[],false).map(v => v.next)
+  assert.deepEqual(endpoints.map(e => e.summary), ['목록 조회','생성 #1','주문 변경'])
+  assert.deepEqual(endpoints.map(api.key), ['GET /orders','POST /orders','PATCH /orders/{id}'])
+  const saved = {revision:1,endpoints:[]}
+  const changes = api.evaluate(saved,api.quickPayload(saved,endpoints))
+  api.checkQuickChanges(changes,endpoints)
+  assert.equal(changes[2].after.summary,'주문 변경')
+  assert.equal(draft(raw+'\nGG /wrong # 잘못된 메서드').issues[0].line,5)
+  assert.ok(endpoints.every(e => e.fields.length===0))
+})
+
+test('경로별 선택적 필드 추가 및 경로 수정 시 다른 경로의 설명과 0개 필드를 유지한다', () => {
+  const d = draft('GET /orders # 목록\nPATCH /orders/:id # 수정')
+  d.base=[]; d.pairs=api.registrationPairs(d,[],true); d.selected=api.draftSelection(d); d.focusIndex=1
+  const e = d.pairs[1].next
+  assert.throws(()=>api.updateCandidate(d,{...e,method:'GET',path:'/orders'}),/초안/)
+  api.updateCandidate(d,{...e,path:'/v2/orders/{id}',fields:api.fieldsWithParams(e,[api.field({pointer:'/note'})])})
+  const [a,b]=api.registrationPairs(d,[],true)
+  assert.equal(a.next.summary,'목록')
+  assert.deepEqual(a.next.fields,[])
+  assert.equal(b.next.path,'/v2/orders/{id}')
+  assert.deepEqual(b.next.fields.map(f=>f.pointer),['/id','/note'])
+  assert.equal(api.canRegisterNow({draft:d},0),false)
+  assert.deepEqual(d.rows[1].fields,[])
+})
+
+test('명세 검토 중 경로와 민감 필드를 수정해도 기존 리소스 ID와 원본을 보호한다', () => {
   const [old] = draft('GET /users/{id}').rows
   old.fields = api.fieldsWithParams(old, [api.field({pointer:'/phone',sensitive:true})])
-  const saved = {revision:5,endpoints:[old]}
-  const snapshot = structuredClone(saved)
-  const operation = {summary:'새 이름',responses:{204:{description:'OK'}}}
-  const source = JSON.stringify({openapi:'3.0.3',paths:{'/users/{id}':{get:operation,delete:operation}}})
-  const d = draft(source,saved.endpoints)
-  d.prune = true
-  const pairs = api.registrationPairs(d,saved.endpoints,false)
-  const additions = pairs.filter(v => v.diff.length).map(v => v.next)
-  assert.deepEqual(additions.map(api.key), ['DELETE /users/{id}'])
-  const body = api.quickPayload(saved, additions)
-  const diff = api.evaluate(saved,body)
-  assert.equal(diff.length,1)
-  api.checkQuickChanges(diff,additions)
-  assert.deepEqual(body.endpoints[0],snapshot.endpoints[0])
-  assert.deepEqual(saved,snapshot)
-  assert.throws(() => api.evaluate({...saved,revision:6},body))
-  const renamed = draft(source.replaceAll('{id}','{other}'))
-  assert.equal(api.registrationPairs(renamed,[old],false).find(v => v.x.method === 'GET').diff.length,0)
+  const snapshot=structuredClone(old)
+  const operation = {summary:'회원 #1',responses:{204:{description:'OK'}}}
+  const d = draft(JSON.stringify({openapi:'3.0.3',paths:{'/users/{id}':{get:operation}}}),[old])
+  d.base=[old];d.pairs=api.registrationPairs(d,d.base,true);d.selected=api.draftSelection(d);d.focusIndex=0
+  const merged=d.pairs[0].next
+  assert.equal(merged.summary,'회원 #1')
+  assert.equal(merged.fields[1].sensitive,true)
+  api.updateCandidate(d,{...merged,path:'/members/{id}',fields:merged.fields.map(f=>f.pointer==='/phone'?{...f,pointer:'/mobile'}:f)})
+  const [edited]=api.registrationPairs(d,d.base,true)
+  assert.equal(edited.next.id,old.id)
+  assert.equal(edited.next.fields[1].id,old.fields[1].id)
+  assert.equal(edited.next.fields[1].pointer,'/mobile')
+  assert.deepEqual(old,snapshot)
+  assert.ok(edited.diff.every(v=>v.kind==='update'))
+})
+
+test('이미 등록한 경로에 코드로 필드를 추가할 때 설명과 ID 유지', () => {
+  const [old] = draft('POST /orders # 주문 생성').rows
+  const d = draft('@PostMapping("/orders")\nfun add(@RequestBody request: CreateOrderRequest): OrderResponse\ndata class CreateOrderRequest(val sku: String)\ndata class OrderResponse(val id: Long)',[old])
+  const [pair]=api.registrationPairs(d,[old],true)
+  assert.equal(pair.next.id,old.id)
+  assert.equal(pair.next.summary,old.summary)
+  assert.deepEqual(pair.next.fields.map(f=>f.pointer),['/sku','/id'])
 })
 
 test('바로 등록은 신규 엔드포인트만 허용하고 다른 변경과 잘못된 미리보기를 거절한다', () => {
