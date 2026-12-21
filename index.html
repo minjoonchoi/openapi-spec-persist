@@ -616,6 +616,83 @@ dialog.wizard.advancedMode{width:min(1024px,96vw)}
  .quickMode footer:has([data-a=reviewList]) button:only-of-type,.quickMode footer:has([data-a=reviewList]) [data-a=stageImport]:last-child{grid-column:1/-1}
  .sourceNote{font-size:.813rem}
 }
+dialog.comparing,dialog.specFinal{width:min(1030px,96vw);max-height:95dvh}
+.specFilters{gap:5px;border-bottom:1px solid var(--line);padding-bottom:9px}
+.specFilters button{font-size:.875rem;height:34px;padding-inline:12px;gap:7px}
+.specFilters button b{font-variant-numeric:tabular-nums}
+.specFilters [aria-pressed=true]{background:#272c38;color:white}
+.comparing .draftHeader,.comparing .peekTitle{min-height:48px}
+.comparing .inspectRow .draftPath small{white-space:normal}
+.comparing .inspectRow button{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center}
+.comparing .inspectRow .draftPath code{overflow-wrap:anywhere}
+.comparing .inspectRow:has(input:enabled:not(:checked)) code{color:var(--muted)}
+.comparing #fieldPeek .metaDiff{margin:12px 16px;font-size:.8125rem;line-height:1.75}
+.delta{display:block;font-size:.8125rem;color:var(--muted);line-height:1.65}
+.delta strong,.metaDiff strong{color:var(--ink)}
+.delta del,.metaDiff del{color:#a63148}
+.finalTotals{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);background:#f7f8fb;border-radius:10px}
+.finalTotals>div{display:flex;align-items:center;gap:10px;padding:16px;flex-wrap:wrap}
+.finalTotals>div+div{border-left:1px solid var(--line)}
+.finalTotals strong{font-size:1.125rem;margin-right:auto}
+.finalGroup{border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.finalGroup>.delta{padding:5px 0}
+.specFinal footer{flex-wrap:wrap}
+@media(max-width:760px){
+ .specFilters{gap:3px}
+ .specFilters button{font-size:.8125rem;padding-inline:6px;gap:4px}
+ .finalTotals{grid-template-columns:1fr}
+ .finalTotals>div{padding:10px;gap:6px}
+ .finalTotals>div+div{border-left:0;border-top:1px solid var(--line)}
+ .specFinal footer{gap:6px;padding:10px}
+ .specFinal footer button{font-size:.8125rem;padding-inline:7px}
+ .specFinal footer .push{display:none}
+ .specFinal footer button[data-a=apply]{flex:auto}
+}
+dialog.comparing{width:min(1190px,97vw)}
+.comparing .reviewSplit{grid-template-columns:minmax(300px,34fr) minmax(0,66fr)}
+.comparing .specFilters [aria-pressed=true] b{color:inherit}
+.comparing #fieldPeek section{padding:9px 12px}
+.comparing #fieldPeek h4,.finalFields h4{font-size:.875rem;margin:4px 0 8px}
+.finalFields h4{margin-top:16px}
+.matrixRow{display:flex;align-items:stretch;border-bottom:1px solid var(--line)}
+.matrixRow:last-child{border-bottom:0}
+.matrix,button.plain.matrix{display:grid;grid-template-columns:minmax(0,30fr) repeat(2,minmax(0,35fr));align-items:stretch;gap:0;width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;padding:0;text-align:left;font-size:.8125rem;line-height:1.55;font-weight:400;height:auto;color:var(--ink);border:0;border-radius:0}
+.matrix>*{padding:9px 10px}
+.matrix>*+*{border-left:1px solid var(--line)}
+.matrix small{display:block;font-size:.75rem;color:var(--muted);margin-top:2px;line-height:1.5}
+.matrix b{font-weight:600}
+.matrix code{font-size:.8125rem;color:inherit}
+.matrixHead{background:#f4f5f8;color:var(--muted);font-weight:600}
+.matrixHead span{padding-block:6px}
+.matrixRow>.matrix,.matrixRow>button.plain.matrix{flex:1 1 0;width:0}
+.fieldOption{display:grid;place-items:center;width:26px;flex:none}
+.comparing .matrixHead{margin-left:26px;width:auto}
+.matrix .count{font-size:.6875rem;margin-right:3px;padding:1px 5px}
+.fieldValue mark{padding:1px 2px;border-radius:3px;font-weight:600}
+.prior mark,.deleteRow .prior{color:#932b40;background:#ffebed}
+.later mark,.createRow .later{color:#04654a;background:#e3f7ed}
+.matrix .missing{color:var(--muted);font-size:.8125rem}
+.omittedRow .matrix{background:#fafafb}
+.omittedRow mark{color:inherit;background:transparent;font-weight:500}
+.matrixRow:has(button:enabled:hover) .fieldName b{text-decoration:underline}
+.matrixRow:has(button:enabled:hover){background:#f5f6fc}
+.comparing #fieldPeek .sameFields{padding:8px 0;border:0}
+.sameFields summary{font-size:.8125rem;color:var(--muted);cursor:pointer}
+@media(max-width:850px){
+ .comparing .reviewSplit{grid-template-columns:minmax(0,1fr)}
+ .comparing .reviewSplit .draftList{height:auto;max-height:22dvh}
+ .comparing #fieldPeek{height:auto;max-height:42dvh}
+}
+@media(max-width:560px){
+ .matrix,button.plain.matrix{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .matrix>*{padding:6px}
+ .matrix>.fieldName{grid-column:1/-1}
+ .matrix .fieldName small{display:inline;margin-left:6px}
+ .matrixHead>span:first-child{display:none}
+ .matrix>.prior,.matrixHead>span:nth-child(2){border:0}
+ .comparing #fieldPeek section,.finalGroup{padding-inline:8px}
+ .specFinal .inside{padding:12px}
+}
 </style></head>
 <body><header><div class="top" id="top"></div></header><main><div id="catalog" hidden><aside class="panel" id="directory"></aside><section class="panel" id="overview"></section></div><div class="titlebar" id="title"></div><div class="workspace" id="workspace"><aside class="panel sidebar" id="list"></aside><section id="detail" class="panel detail"></section></div></main><div id="dock"></div><dialog id="modal" aria-labelledby="dialogTitle"></dialog><div id="toast" hidden role="status"></div>
 <script>
@@ -866,7 +943,7 @@ function parseDocuments(inputs){
    warnings.push(...parsed.warnings.map(w=>name+' · '+w))
   }catch(e){throw Error(name+' · '+e.message)}
  }
- check(rows.length,'엔드포인트가 있는 상세 선언 파일을 선택하세요.')
+ check(titles.length,'엔드포인트가 있는 상세 선언 파일을 선택하세요.')
  validate(rows)
  return {title:titles.length===1?titles[0]:titles.length+'개 명세',version:[...versions].join(' / '),warnings,rows}
 }
@@ -976,7 +1053,7 @@ function parseSpec(input){
  e.fields.push(field({...req,location:'path',pointer:'/'+encode(match[1]),required:true}));warnings.add(scope+' · 누락된 path 변수를 string으로 추가했습니다.')}
  rows.push(e)
  }}
- check(rows.length,'paths에서 처리할 HTTP 메서드를 찾지 못했습니다.')
+ check(rows.length||(!legacy&&!Object.keys(doc.paths).length),'paths에서 처리할 HTTP 메서드를 찾지 못했습니다.')
  validate(rows)
  return {rows,warnings:[...warnings],version,title:String(doc.info?.title||'API')}
 }
@@ -1407,8 +1484,94 @@ function draftPairs(draft,existing,prune){
 function needsReview(draft){
  return draft.version!=='경로 목록'||!!draft.edits?.size
 }
-function registrationPairs(draft,existing,advanced){
- return draftPairs(draft,existing,advanced&&draft.spec&&draft.prune)
+// The comparison is an inventory, not the write request. Missing IDs always start unselected.
+function registrationPairs(draft,existing){
+ const pairs=draftPairs(draft,existing,false)
+ if(!draft.spec)return pairs
+ const seen=new Set()
+ for(const v of pairs){
+  if(v.p||v.conflict)seen.add((v.p||v.conflict).id)
+  if(v.p){
+   // Keep omitted fields available to the editor while comparing against the imported shape.
+   const sourceKeys=new Set(v.x.fields.map(fieldKey))
+   const omitted=new Map(v.p.fields.filter(f=>!sourceKeys.has(fieldKey(f))).map(f=>[f.id,f]))
+   const fields=v.next.fields.filter(f=>{
+    const old=omitted.get(f.id)
+    return !old||Object.keys(f).some(k=>old[k]!==f[k])
+   })
+   v.diff=changes([v.p],[{...v.next,fields}])
+  }
+  v.kind=v.conflict?'conflict':!v.p?'create':v.diff.length?'update':'same'
+ }
+ for(const p of existing)if(!seen.has(p.id)){
+  pairs.push({x:p,p,next:p,kind:'delete',diff:changes([p],[])})
+ }
+ return pairs
+}
+const resource=c=>c.after||c.before
+const changeKey=c=>c.kind+':'+resource(c).id
+function included(d,c){
+ return (c.kind!=='delete')!==!!d.overrides?.has(changeKey(c))
+}
+function setIncluded(d,c,on){
+ d.overrides??=new Set()
+ if(on===(c.kind!=='delete'))d.overrides.delete(changeKey(c))
+ else d.overrides.add(changeKey(c))
+}
+function togglePart(d,pair,change,on){
+ setIncluded(d,change,on)
+ const f=resource(change)
+ if(!f.endpointId||change.kind==='update')return
+ // Removing a container removes its descendants. Restoring a leaf restores its parents.
+ const removing=(change.kind==='delete')===on
+ for(const c of pair.diff){
+  if(c.kind!==change.kind||!resource(c).endpointId)continue
+  const [parent,child]=removing?[f,resource(c)]:[resource(c),f]
+  if(child.pointer.startsWith(parent.pointer+'/')&&fieldKey({...child,pointer:parent.pointer})===fieldKey(parent))
+   setIncluded(d,c,on)
+ }
+}
+function selectedChanges(d,pair){
+ if(!d.selected.has(pair.x.id))return []
+ if(pair.kind==='delete')return pair.diff
+ return pair.diff.filter(c=>included(d,c))
+}
+function proposedRows(d){
+ const map=new Map(d.base.map(e=>[e.id,e]))
+ for(const pair of d.pairs){
+  const chosen=selectedChanges(d,pair)
+  if(!chosen.length)continue
+  if(pair.kind==='delete'){map.delete(pair.p.id);continue}
+  const fields=new Map((pair.p?.fields||[]).map(f=>[f.id,f]))
+  let meta=pair.p
+  for(const c of chosen){
+   const {endpointId,...r}=resource(c)
+   if(!endpointId)meta=r
+   else if(c.kind==='delete')fields.delete(r.id)
+   else fields.set(r.id,r)
+  }
+  const ep={...meta,fields:[...fields.values()]}
+  try{validate([ep])}catch(e){throw Error(key(ep)+' · '+e.message+' 상위 필드와 하위 필드 선택을 확인하세요.')}
+  map.set(ep.id,ep)
+ }
+ const result=[...map.values()]
+ validate(result)
+ return result
+}
+function reviewPayload(saved,endpoints){
+ const diff=changes(saved.endpoints,endpoints)
+ return {baseRevision:saved.revision,endpoints,deleteIds:diff.filter(c=>c.kind==='delete').map(c=>c.before.id)}
+}
+function groupChanges(diff){
+ const groups=new Map()
+ for(const c of diff){
+  const r=resource(c),id=r.endpointId||r.id
+  if(!groups.has(id))groups.set(id,{id,kind:'update',fields:[]})
+  const g=groups.get(id)
+  if(r.endpointId)g.fields.push(c)
+  else{g.meta=c;g.kind=c.kind}
+ }
+ return [...groups.values()]
 }
 function updateCandidate(d,next){
  const pair=d.pairs[d.focusIndex]
@@ -1417,6 +1580,11 @@ function updateCandidate(d,next){
  check(!other.some(v=>routePattern(v.next)===routePattern(next)),'초안에 같은 메서드와 경로가 있습니다.')
  validate([...d.base.filter(e=>e.id!==next.id),next])
  if(!d.edits)d.edits=new Map()
+ if(d.spec){
+  // Only explicit edits may preselect deletions, never omissions in an imported file.
+  for(const c of changes([pair.next],[next]))setIncluded(d,c,true)
+  if(pair.next.path!==next.path)d.overrides?.delete('update:'+next.id)
+ }
  d.edits.set(pair.x.id,next)
  d.selected.add(pair.x.id)
 }
@@ -2211,15 +2379,19 @@ function wizardKeys(e){
   e.preventDefault();modal.querySelector('footer .primary')?.click();return true
  }
  if(wizard.view==='draft'){
+  if(wizard.draft.spec&&t.dataset.a==='inspectDraft'&&k===' '){
+   e.preventDefault();if(!e.repeat)t.parentElement.querySelector('.pick').click()
+   return true
+  }
   if(!ctrl&&!e.altKey&&e.code==='KeyE'&&$('fieldPeek')){
    e.preventDefault();if(!e.repeat)$('fieldPeek').querySelector('[data-a=draftEndpoint]')?.click()
    return true
   }
   if($('fieldPeek')&&(t.dataset.a==='inspectDraft'||t.closest('footer'))&&['ArrowDown','ArrowUp','Home','End'].includes(k)){
    e.preventDefault()
-   const last=wizard.draft.pairs.length-1
-   const i=wizard.draft.focusIndex+(k==='ArrowDown'?1:-1)
-   inspectDraft(k==='Home'?0:k==='End'?last:Math.max(0,Math.min(last,i)),true)
+   const d=wizard.draft,list=d.spec?d.visible:d.pairs.map((_,i)=>i)
+   const i=list.indexOf(d.focusIndex)+(k==='ArrowDown'?1:-1)
+   if(list.length)inspectDraft(list[k==='Home'?0:k==='End'?list.length-1:Math.max(0,Math.min(list.length-1,i))],true)
   }
   if(k==='Escape'){e.preventDefault();if(!e.repeat&&!wizard.draft.edits?.size)editSource();else modal.querySelector('[data-a=editSource]')?.focus()}
   if(k==='Enter'&&ctrl){e.preventDefault();modal.querySelector('footer .primary')?.click()}
@@ -2312,7 +2484,7 @@ async function directoryRoute(refresh=false){
   }
   const direct=parts[0]==='#service'&&directory.some(x=>x.code===parts[1])
   const guide=['#quick','#examples'].includes(parts[0])
-  const code=direct?parts[1]:guide&&!online?demo:directory.some(x=>x.code===service)&&online?service:directory[0].code
+  const code=direct?parts[1]:hash==='#quick/compare'||(guide&&!online)?demo:directory.some(x=>x.code===service)&&online?service:directory[0].code
   const view=direct?(parts[2]?'endpoints':'overview'):guide||hash==='#new'?'overview':'list'
   if(modal.open)modal.close()
   await openService(code,view,direct?parts[2]:'',false,refresh&&!pending.length)
@@ -2510,7 +2682,7 @@ function dialog(title,body,foot='',wide=false){
  modal.querySelector('.inside').scrollTop=0
 }
 const cancel=()=>btn('close','취소')
-const close=()=>{if(!busy){if(wizard?.editing)return finishCandidateEdit();modal.close()}}
+const close=()=>{if(!busy){if(wizard?.preview)return backCompare();if(wizard?.editing)return finishCandidateEdit();modal.close()}}
 function download(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 async function copy(text){try{await navigator.clipboard.writeText(text)}catch{const previous=document.activeElement,t=document.createElement('textarea');(modal.open?modal:document.body).append(t);t.value=text;t.select();let ok=false;try{ok=document.execCommand('copy')}finally{t.remove();previous?.focus({preventScroll:true})}check(ok,'복사할 수 없습니다. 텍스트를 선택해 복사하세요.')}toast('클립보드에 복사했습니다.')}
 function local(path,body){
@@ -2682,6 +2854,10 @@ function guideToggleButton(){
  return '<button id="guideToggle" type="button" class="link" data-a="guideToggle" aria-controls="pasteGuide">붙여넣기 예시</button>'
 }
 function guideFromHash(hash=location.hash){
+ if(!modal.open&&hash==='#quick/compare'){
+  quickForm(str(example),{advanced:true,example:true})
+  return
+ }
  if(!modal.open&&['#quick','#quick/demo','#quick/advanced'].includes(hash)){
   quickForm('',{advanced:hash==='#quick/advanced'})
   if(hash==='#quick/demo')wizardAction('wizTrial')
@@ -2968,7 +3144,7 @@ function removeResource(id,isField){
  else if(isField)focusField()
  else focusEntry()
 }
-const example={openapi:'3.1.0',info:{title:'회원 API',version:'1.1'},paths:{'/v1/members/{memberId}':{get:{tags:['회원'],operationId:'getMemberById',summary:'회원 상세 조회',parameters:[{in:'path',name:'memberId',required:true,schema:{type:'string'},description:'리소스 식별자'}],responses:{200:{description:'조회 성공',content:{'application/json':{schema:{$ref:'#/components/schemas/Member'}}}}}}},'/v1/members/search':{post:{tags:['회원'],summary:'회원 검색',operationId:'searchMembers',requestBody:{content:{'application/json':{schema:{type:'object',properties:{keyword:{type:'string',description:'검색어'}}}}}},responses:{200:{description:'검색 성공',content:{'application/json':{schema:{type:'array',items:{$ref:'#/components/schemas/Member'}}}}}}}}},components:{schemas:{Member:{type:'object',required:['id','email'],properties:{id:{type:'integer',description:'회원 고유 ID'},email:{type:'string',format:'email',description:'연락용 이메일','x-sensitive':true},grade:{type:'string',description:'회원 등급'}}}}}}
+const example={openapi:'3.1.0',info:{title:'회원 API',version:'1.1'},paths:{'/v1/members/{memberId}':{get:{tags:['회원'],operationId:'getMemberById',summary:'회원 기본 정보 조회',parameters:[{in:'path',name:'memberId',required:true,schema:{type:'string'},description:'리소스 식별자'}],responses:{200:{description:'조회 성공',content:{'application/json':{schema:{$ref:'#/components/schemas/Member'}}}}}}},'/v1/members/search':{post:{tags:['회원'],summary:'회원 검색',operationId:'searchMembers',requestBody:{content:{'application/json':{schema:{type:'object',properties:{keyword:{type:'string',description:'검색어'}}}}}},responses:{200:{description:'검색 성공',content:{'application/json':{schema:{type:'array',items:{$ref:'#/components/schemas/Member'}}}}}}}}},components:{schemas:{Member:{type:'object',required:['id','email'],properties:{id:{type:'integer',description:'회원 고유 ID'},email:{type:'string',format:'email',description:'연락용 이메일','x-sensitive':true},grade:{type:'string',description:'회원 등급'}}}}}}
 function analyzeSource(files=[]){
  const raw=$('wi').value,method=wizard.state.method
  const draft=endpointDraft(raw,method,rows,files)
@@ -2979,7 +3155,7 @@ function analyzeSource(files=[]){
 function rememberDraft(draft,files){
  const w=wizard,raw=$('wi').value,method=w.state.method
  const selected=draftSelection(draft,w.draft)
- w.draft={...draft,raw,method,fileCount:files.length,service,base:rows,prune:false,selected}
+ w.draft={...draft,raw,method,fileCount:files.length,service,base:rows,selected}
 }
 async function readFile(list){
  const files=Array.from(list),area=$('wi'),w=wizard
@@ -3012,7 +3188,6 @@ function toggleScope(){
  const scroll=modal.querySelector('.draftList')?.scrollTop||0
  if(w.live)w.cursor={raw:input.value,start,end}
  w.advanced=!w.advanced
- if(w.draft)w.draft.prune=false
  if(w.view==='start'&&!w.live){
   drawSource(input.value)
   $('wi').setSelectionRange(start,end)
@@ -3028,6 +3203,8 @@ function toggleScope(){
  }
 }
 function drawSource(raw,ready=false){
+ modal.classList.remove('comparing')
+ $('dialogTitle').textContent='엔드포인트 등록'
  const w=wizard,quick=!w.advanced
  w.live=false
  guideTarget=quick?'route':'controller';guideKinds.route='여러 경로';guideMode='closed'
@@ -3095,9 +3272,134 @@ function drawDraft(){
  w.view='draft'
  renderCandidates(false)
 }
+const fieldActions={create:'추가',update:'변경',delete:'삭제'}
+const specLabels={all:'전체',create:'추가',update:'변경',delete:'삭제 후보',same:'동일',conflict:'경로 충돌'}
+function renderComparison(){
+ const d=wizard.draft
+ d.pairs=registrationPairs(d,d.base)
+ d.filter??='all'
+ const byKind=k=>k==='all'?d.pairs:d.pairs.filter(v=>v.kind===k)
+ if(!byKind(d.filter).length)d.filter='all'
+ d.visible=d.pairs.map((v,i)=>i).filter(i=>d.filter==='all'||d.pairs[i].kind===d.filter)
+ if(!d.visible.includes(d.focusIndex))d.focusIndex=d.visible.find(i=>selectedChanges(d,d.pairs[i]).length)??d.visible.find(i=>d.pairs[i].diff.length)??d.visible[0]
+ const tabs=Object.entries(specLabels).map(([k,label])=>{
+  const n=byKind(k).length
+  if(!n&&k==='conflict')return ''
+  return '<button class="plain" data-a="specFilter" data-key="'+k+'" aria-pressed="'+(k===d.filter)+'" '+(n?'':'disabled')+'>'+label+' <b>'+n+'</b></button>'
+ }).join('')
+ const items=d.visible.map(i=>{
+  const v=d.pairs[i],e=v.next,active=d.focusIndex===i
+  return '<div class="inspectRow row"><input class="pick" type="checkbox" aria-label="'+esc(key(e))+(v.kind==='delete'?' 삭제':' 포함')+'" value="'+v.x.id+'" '+(!v.diff.length?'disabled':d.selected.has(v.x.id)?'checked':'')+'><button data-a="inspectDraft" data-key="'+i+'" class="plain grow" aria-pressed="'+active+'" tabindex="'+(active?0:-1)+'">'+pill(e.method)+'<span class="draftPath grow break"><code>'+esc(e.path)+'</code><small>'+esc(e.summary)+'</small></span>'+badge(specLabels[v.kind],v.kind)+'</button></div>'
+ }).join('')
+ const warning=d.warnings.length?'<details class="note"><summary>분석 경고 '+d.warnings.length+'건</summary>'+d.warnings.map(esc).join('<br>')+'</details>':''
+ modal.classList.remove('quickMode')
+ modal.classList.add('advancedMode','comparing')
+ $('dialogTitle').textContent='명세 비교 및 수정'
+ $('wizard').innerHTML='<div class="row wrap">'+badge(d.version)+'<strong class="break">'+esc(d.title)+'</strong><small class="push break">'+esc(serviceName(service))+' · 리비전 '+saved.revision+(pending.length?' + 기존 초안 포함':'')+'</small></div>'+
+  '<div class="specFilters row wrap" role="group" aria-label="엔드포인트 비교 필터">'+tabs+'</div>'+
+  '<small>체크한 변경만 반영합니다. 필드만 달라진 경로는 변경으로 표시합니다. 삭제는 직접 선택해야 반영됩니다.</small>'+warning+
+  '<div class="reviewSplit"><div class="draftList"><div class="draftHeader row wrap"><label class="row"><input type="checkbox" id="all">표시된 추가·변경 선택</label><small class="push">↑ ↓ 이동</small></div>'+items+'</div><section id="fieldPeek" aria-label="변경 내용 수정"></section></div><small id="selection" role="status"></small>'
+ modal.querySelector('footer').innerHTML=btn('editSource',d.fileCount>1?'다시 입력':'원본 수정')+'<span class="push"></span>'+btn('specReview','최종 변경 검토','','primary')
+ if(items)inspectDraft(d.focusIndex)
+ else $('fieldPeek').innerHTML='<section>비교할 엔드포인트가 없습니다.</section>'
+ specSelection()
+ const active=modal.querySelector('[data-a=inspectDraft][aria-pressed=true]')
+ active?.scrollIntoView({block:'nearest'})
+ ;(modal.querySelector('[data-a=specReview]:enabled')||active||modal.querySelector('[data-a=editSource]')).focus({preventScroll:true})
+}
+function specSelectable(){
+ const d=wizard.draft
+ return d.visible.map(i=>d.pairs[i]).filter(v=>v.diff.some(c=>c.kind!=='delete'))
+}
+function specSelection(){
+ $('err').textContent=''
+ const d=wizard.draft,group=specSelectable(),checked=group.filter(v=>d.selected.has(v.x.id)).length
+ $('all').checked=!!checked&&checked===group.length
+ $('all').indeterminate=!!checked&&checked<group.length
+ $('all').disabled=!group.length
+ const n=d.pairs.filter(v=>selectedChanges(d,v).length).length
+ $('selection').textContent=n?'엔드포인트 '+n+'개 반영 예정'+(pending.length?' · 기존 초안도 함께 검토합니다.':''):d.pairs.some(v=>v.diff.length)?'반영할 변경을 선택하세요.':'반영할 차이가 없습니다.'
+ modal.querySelector('[data-a=specReview]').disabled=!n
+}
+function compareBox(pair){
+ const d=wizard.draft,{next:e,kind,diff,p}=pair,removing=kind==='delete',on=d.selected.has(pair.x.id)
+ const disabled=!!diff.length&&!on
+ const parts=new Map(diff.map(c=>[resource(c).id,c]))
+ const option=(c,label)=>{
+  if(!c||removing||c.kind==='create'&&!resource(c).endpointId)return ''
+  const r=resource(c)
+  const linked=(r.location==='path'&&c.kind!=='update')||(!r.endpointId&&p?.path!==e.path)
+  return '<input type="checkbox" data-part="'+r.id+'" aria-label="'+esc(label)+' '+fieldActions[c.kind]+' 포함" '+(included(d,c)?'checked ':'')+(disabled||linked?'disabled':'')+(linked?' title="경로와 함께 변경됩니다."':'')+'>'
+ }
+ const meta=parts.get(e.id)
+ const title='<div class="peekTitle row">'+pill(e.method)+'<code class="break grow">'+esc(e.path)+'</code>'+(removing?badge(on?'삭제 예정':'기존 유지',on?'delete':''):btn('draftEndpoint','경로 수정','pencil','plain'))+'</div>'
+ const head=removing?'<p class="peekSummary break">'+esc(e.summary)+'<br>새 명세에 없는 경로입니다. 삭제하면 소속 필드도 함께 삭제됩니다.</p>':
+  (meta?.kind==='update'?'<label class="row metaDiff">'+option(meta,'엔드포인트 정보')+'<span class="break">'+deltaValues(meta)+'</span></label>':'<p class="peekSummary break">'+esc(e.summary)+'</p>')+
+  (disabled?'<p class="peekSummary">경로가 제외되었습니다. 다시 선택하면 수정할 수 있습니다.</p>':'')
+ const listed=new Set(e.fields.map(f=>f.id))
+ const all=[...e.fields,...diff.filter(c=>c.kind==='delete'&&!listed.has(c.before.id)).map(c=>c.before)]
+ const groups=['request','response'].map(dir=>{
+  const fields=all.filter(f=>f.direction===dir)
+  const changed=fields.filter(f=>parts.has(f.id)),same=fields.filter(f=>!parts.has(f.id))
+  const lines=changed.map(f=>{
+   const c=parts.get(f.id)
+   return fieldComparison(c,{edit:true,option:option(c,fieldLabel(f)),chosen:on&&(removing||included(d,c))})
+  }).join('')
+  const unchanged=same.map(f=>fieldComparison({kind:'same',before:f,after:f},{edit:true})).join('')
+  const kept=unchanged&&diff.length?'<details class="sameFields"><summary>동일한 필드 보기</summary>'+fieldHeading(true)+unchanged+'</details>':unchanged
+  return '<section><h4 class="row">'+sideLabel(dir)+' 필드<span class="push"></span>'+(removing?'':btn('draftAdd',sideLabel(dir)+' 추가','plus','plain',dir))+'</h4>'+(fields.length?(lines||!diff.length?fieldHeading(true):'')+lines+kept:'<small>필드 없음</small>')+'</section>'
+ }).join('')
+ $('fieldPeek').innerHTML=title+head+groups
+ refreshFieldAction()
+}
+function changePart(t){
+ const d=wizard.draft,pair=d.pairs[d.focusIndex],box=$('fieldPeek'),top=box.scrollTop
+ const c=pair.diff.find(c=>resource(c).id===t.dataset.part)
+ togglePart(d,pair,c,t.checked)
+ compareBox(pair)
+ box.scrollTop=top
+ box.querySelector('[data-part="'+t.dataset.part+'"]').focus({preventScroll:true})
+ specSelection()
+}
+function deltaValues(c){
+ const a=c.after,b=c.before
+ return Object.keys(labels).filter(k=>k in a&&a[k]!==b[k]).map(k=>'<span>'+labels[k]+' <del>'+val(b[k])+'</del> → <strong>'+val(a[k])+'</strong></span>').join('<br>')
+}
+function fieldHeading(edit){
+ return '<div class="matrixHead matrix"><span>필드 경로</span><span>현재</span><span>'+(edit?'명세 · 수정안':'반영 후')+'</span></div>'
+}
+function fieldComparison(c,{edit=false,option='',chosen=true}={}){
+ const {before:b,after:a,kind}=c,f=resource(c)
+ const changed=k=>a&&b&&a[k]!==b[k]
+ const state=kind==='delete'&&edit?(chosen?'삭제 예정':'삭제 제외'):!chosen?'제외':fieldActions[kind]
+ const status=state?badge(state,chosen?kind:''):''
+ const column=(r,side)=>{
+  if(!r)return '<span class="fieldValue missing">'+(side==='prior'?'없음':edit?(chosen?'삭제 예정':'명세에 없음 · 기존 유지'):'삭제됨')+'</span>'
+  const cell=(k,value)=>changed(k)?'<mark>'+esc(value)+'</mark>':esc(value)
+  const type=cell('type',r.type)+((a?.format||b?.format)?' · '+cell('format',r.format||'형식 없음'):'')
+  const flags=cell('required',r.required?'필수':'선택')+((a?.sensitive||b?.sensitive)?' · '+cell('sensitive',r.sensitive?'민감':'일반'):'')
+  const desc=(a?.description||b?.description)?'<small>'+cell('description',r.description||'설명 없음')+'</small>':''
+  const moved=['location','status','media'].some(changed)
+  const position=moved?'<small>'+['status','location','media'].filter(k=>a[k]||b[k]).map(k=>cell(k,r[k]||'없음')).join(' · ')+'</small>':''
+  return '<span class="fieldValue '+side+'">'+(changed('pointer')?'<b>'+cell('pointer',pointerName(r.pointer))+'</b><br>':'')+'<code>'+type+'</code> · '+flags+position+desc+'</span>'
+ }
+ const context=['location','status','media'].some(changed)?'위치 변경':[f.status,f.location,f.media].filter(Boolean).join(' · ')
+ const name='<span class="fieldName">'+status+' <b>'+esc(pointerName(f.pointer))+'</b><small>'+esc(context)+'</small></span>'
+ const cells=name+column(b,'prior')+column(a,'later')
+ const content=edit&&a?'<button class="plain matrix" data-a="draftField" data-key="'+f.id+'" title="필드 수정">'+cells+'</button>':'<div class="matrix">'+cells+'</div>'
+ return '<div class="matrixRow '+(chosen?kind:'omitted')+'Row">'+(edit?'<span class="fieldOption">'+option+'</span>':'')+content+'</div>'
+}
+function fieldSections(changes){
+ return ['request','response'].map(dir=>{
+  const list=changes.filter(c=>resource(c).direction===dir)
+  if(!list.length)return ''
+  return '<div class="finalFields"><h4>'+sideLabel(dir)+' 필드</h4>'+fieldHeading(false)+list.map(c=>fieldComparison(c)).join('')+'</div>'
+ }).join('')
+}
 function renderCandidates(inline){
  const w=wizard,d=w.draft,quick=!w.advanced,direct=canRegisterNow(w,pending.length)
- const pairs=d.pairs=registrationPairs(d,d.base,w.advanced)
+ if(d.spec)return renderComparison()
+ const pairs=d.pairs=registrationPairs(d,d.base)
  const changesOnly=pairs.filter(v=>v.diff.length),create=changesOnly.filter(v=>!v.p).length
  const skipped=d.skipped.length+pairs.length-changesOnly.length
  const counts=['신규 '+create,...(quick?[]:['수정 '+(changesOnly.length-create)]),'제외 '+skipped].join(' · ')
@@ -3114,12 +3416,11 @@ function renderCandidates(inline){
  const exclusions=d.skipped.length?'<details><summary>중복 '+d.skipped.length+'개 제외</summary>'+d.skipped.map(x=>'<div class="small break">'+esc(x.route)+' · '+esc(x.reason||'중복 경로')+'</div>').join('')+'</details>':''
  const errors=d.issues.length?'<div class="issueList">'+d.issues.map(x=>btn('fixLine',x.line+'행 · '+x.error+' 수정','','plain red',String(x.line))).join('')+'</div>':''
  const warn=d.warnings.length?'<details class="note"><summary>확인할 내용 '+d.warnings.length+'개</summary>'+d.warnings.map(esc).join('<br>')+'</details>':''
- const remove=!quick&&d.spec&&pairs.some(v=>v.p)?'<label class="row"><input id="prune" type="checkbox" '+(d.prune?'checked':'')+(d.edits?.size?' disabled':'')+'>명세에 없는 기존 필드 삭제'+(d.edits?.size?' (수정 시작 후에는 고정)':'')+'</label>':''
  const list='<div class="draftList"><div class="draftHeader row wrap"><label class="row"><input type="checkbox" id="all">전체 선택</label><span class="push small">'+counts+'</span></div>'+items+'</div>'
  const heading=inline?'':scopePanel()+'<div class="row wrap"><h3>'+(quick?'엔드포인트 초안':'엔드포인트와 필드 검토')+'</h3>'+badge(d.version)+'<small class="break">'+esc(d.title||'')+'</small>'+(!quick&&pairs.length>1?'<small class="push reviewHint">체크로 등록 대상 선택 · ↑ ↓로 경로 이동</small>':'')+'</div>'
  const preview=quick||!pairs.length?list:'<div class="reviewSplit">'+list+'<section id="fieldPeek" aria-label="선택한 경로의 필드"></section></div>'
  const target=inline?$('liveRoutes'):$('wizard')
- target.innerHTML=heading+errors+preview+exclusions+warn+remove+'<small role="status" id="selection"></small>'
+ target.innerHTML=heading+errors+preview+exclusions+warn+'<small role="status" id="selection"></small>'
  if($('fieldPeek'))inspectDraft(d.focusIndex)
  const back=inline?cancel():btn('editSource',d.fileCount>1?'다시 입력':'원본 수정')
  modal.querySelector('footer').innerHTML=back+'<span class="push"></span>'+(inline?btn('reviewList','필드 추가·검토','layers',''):'')+btn('stageImport','초안에 추가','',direct?'plain':'primary')+(direct?btn('registerNow','바로 등록','','primary'):'')
@@ -3138,6 +3439,11 @@ function inspectDraft(index,focus=false){
  const active=modal.querySelector('[data-a=inspectDraft][data-key="'+index+'"]')
  active.tabIndex=0;active.setAttribute('aria-pressed','true')
  if(focus){active.focus({preventScroll:true});active.scrollIntoView({block:'nearest'})}
+ if(d.spec&&!conflict){
+  compareBox(d.pairs[index])
+  box.scrollTop=0
+  return
+ }
  const groups=['request','response'].map(dir=>{
   const fields=next.fields.filter(f=>f.direction===dir)
   const missing=d.missing.filter(t=>t.route===key(x)&&t.direction===dir).map(t=>t.model).filter(Boolean)
@@ -3162,7 +3468,7 @@ function refreshFieldAction(){
 function beginCandidateEdit(kind,id){
  const w=wizard,d=w.draft,pair=d.pairs[d.focusIndex]
  const ep=pair.next
- w.editing={ep,direction,variant,scroll:modal.querySelector('.draftList').scrollTop,top:$('fieldPeek').scrollTop,kind,id}
+ w.editing={ep,direction,variant,expanded:[...$('fieldPeek').querySelectorAll('.sameFields')].map(el=>el.open),scroll:modal.querySelector('.draftList').scrollTop,top:$('fieldPeek').scrollTop,kind,id}
  variant=''
  if(kind==='draftEndpoint')return editEndpoint(false)
  if(kind==='draftAdd'){direction=id;return multiFieldForm()}
@@ -3171,7 +3477,7 @@ function beginCandidateEdit(kind,id){
 }
 function finishCandidateEdit(next){
  const w=wizard,d=w.draft,context=w.editing
- if(next)updateCandidate(d,next)
+ if(next){updateCandidate(d,next);if(d.spec&&['same','conflict'].includes(d.filter))d.filter='all'}
  direction=context.direction;variant=context.variant
  w.editing=null
  clearEdits()
@@ -3179,6 +3485,7 @@ function finishCandidateEdit(next){
  modal.classList.add('sourceMode','wizard')
  drawDraft()
  modal.querySelector('.draftList').scrollTop=context.scroll
+ $('fieldPeek').querySelectorAll('.sameFields').forEach((el,i)=>el.open=!!context.expanded[i])
  $('fieldPeek').scrollTop=context.top
  const target=[...$('fieldPeek').querySelectorAll('button')].find(b=>b.dataset.a===context.kind&&b.dataset.key===context.id)
  ;(target||modal.querySelector('[data-a=inspectDraft][aria-pressed=true]'))?.focus({preventScroll:true})
@@ -3293,18 +3600,72 @@ function diffHTML(diff,after=rows,before=saved.endpoints){
  return '<div class="item"><div class="row">'+badge(names[kind],kind)+'<b class="break">'+esc(map.get(r.endpointId||r.id))+'</b></div><div class="small" style="padding-left:50px">'+(r.endpointId?esc(fieldLabel(r)):'엔드포인트')+'<div class="muted">'+(kind==='update'?fields.map(k=>labels[k]+' &nbsp;<del>'+val(b[k])+'</del> → <b>'+val(a[k])+'</b>').join('<br>'):r.endpointId?esc(r.type)+' · '+(r.required?'필수':'선택')+(r.sensitive?' · 민감 정보':'')+' · '+esc(r.description):esc(r.summary))+'</div><div class="mono muted small break">'+r.id+btn('copyId','리소스 ID 복사','copy','icon',r.id)+'</div></div></div>'
  }).join('')
 }
+function finalDiff(diff,after){
+ const groups=groupChanges(diff),byId=new Map([...saved.endpoints,...after].map(e=>[e.id,e]))
+ const total=list=>list.reduce((n,e)=>n+e.fields.length,0)
+ const totals=(label,a,b,list)=>'<div><small>'+label+'</small><strong>'+a+' → '+b+'</strong><span>'+['create','update','delete'].map(k=>badge(k==='update'?'변경 '+count(list,k):names[k]+' '+count(list,k),count(list,k)?k:'')).join(' ')+'</span></div>'
+ const summary='<div class="finalTotals">'+totals('엔드포인트',saved.endpoints.length,after.length,groups)+totals('필드',total(saved.endpoints),total(after),diff.filter(c=>resource(c).endpointId))+'</div>'
+ const details=groups.map(g=>{
+  const e=byId.get(g.id)
+  const meta=g.meta?.kind==='update'?deltaValues(g.meta):g.meta?[e.summary,e.tag,e.operationId].filter(Boolean).map(esc).join(' · '):esc(e.summary)
+  const lines=fieldSections(g.fields)
+  return '<section class="finalGroup"><div class="row">'+badge(g.kind==='update'?'변경':names[g.kind],g.kind)+pill(e.method)+'<code class="grow break">'+esc(e.path)+'</code>'+btn('copyId','엔드포인트 ID 복사','copy','icon',e.id)+'</div>'+(meta?'<div class="delta break">'+meta+'</div>':'')+lines+'</section>'
+ }).join('')
+ return summary+details
+}
+async function reviewSpec(){
+ const d=wizard.draft
+ check(d.spec&&d.service===service&&d.base===rows,'대상 서비스를 다시 확인하세요.')
+ const next=proposedRows(d),body=reviewPayload(saved,next)
+ const expected=evaluate(saved,body)
+ const controls=[...modal.querySelectorAll('input:enabled,button:enabled')]
+ controls.forEach(el=>el.disabled=true)
+ try{
+  const result=await call(root()+'preview',body)
+  check(result.revision===body.baseRevision&&str(result.changes)===str(expected),'미리보기 결과가 선택한 변경과 다릅니다. 최신 목록을 확인하세요.')
+  wizard.preview={body,list:modal.querySelector('.draftList').scrollTop,peek:$('fieldPeek').scrollTop}
+  const n=count(expected,'delete'),moved=pathMoved(expected)
+  dialog('최종 변경 검토','<div class="stack"><div class="row wrap"><b class="break">'+esc(serviceName(service))+'</b><small class="push">리비전 '+saved.revision+' → '+(saved.revision+1)+'</small></div>'+(pending.length?'<small>먼저 작성한 서비스 초안도 포함합니다.</small>':'')+finalDiff(expected,next)+'</div>',
+   btn('backCompare','수정으로 돌아가기')+'<span class="push"></span>'+btn('draft','요청 JSON 저장','download','plain')+btn('apply',hosted?'DB에 반영':'로컬에 반영','database',n?'danger':'primary'),true)
+  modal.classList.add('specFinal')
+  if(n||moved)modal.querySelector('.finalTotals').insertAdjacentHTML('afterend','<div class="note">삭제하거나 경로를 바꾸는 리소스의 외부 권한 정책을 확인하세요. 여기서는 정책 참조 여부를 조회할 수 없습니다.</div>')
+  confirmImpact(n,moved)
+ }finally{controls.forEach(el=>el.disabled=false)}
+}
+function backCompare(){
+ const {list,peek}=wizard.preview
+ wizard.preview=null
+ dialog('엔드포인트 등록','<div id="wizard"></div>','<span></span>',true)
+ modal.classList.add('sourceMode','wizard')
+ drawDraft()
+ modal.querySelector('.draftList').scrollTop=list
+ $('fieldPeek').scrollTop=peek
+}
+const pathMoved=diff=>diff.some(d=>d.kind==='update'&&['method','path','pointer','status','media','location'].some(k=>d.before[k]!==d.after[k]))
+
 async function review(){
  dialog('변경 검토','<p>리비전과 삭제 대상을 검증하고 있습니다.</p>',btn('draft','요청 JSON 저장','download'),true)
  const result=await call(root()+'preview',payload())
  if(!modal.open)return
- const diff=result.changes,n=count(diff,'delete'),moved=diff.some(d=>d.kind==='update'&&['method','path','pointer','status','media','location'].some(k=>d.before[k]!==d.after[k]))
+ const diff=result.changes,n=count(diff,'delete'),moved=pathMoved(diff)
  dialog('변경 검토','<div class="stack"><b>'+esc(serviceName(service))+' · 리비전 '+saved.revision+' → '+(saved.revision+1)+'</b><div class="notice">'+stats(diff)+' &nbsp; / &nbsp; 엔드포인트 '+diff.filter(x=>!(x.after||x.before).endpointId).length+'개, 필드 '+diff.filter(x=>(x.after||x.before).endpointId).length+'개</div>'+(n||moved?'<div class="note">외부 권한 정책과 연결된 ID인지 확인하세요. 이 화면에서는 해당 정책을 조회할 수 없습니다.</div>':'')+'</div>'+diffHTML(diff),btn('draft','요청 JSON 저장','download','plain')+'<span class="push"></span>'+cancel()+btn('apply',hosted?'DB에 반영':'로컬에 반영','database',n?'danger':'primary'),true)
+ confirmImpact(n,moved)
+}
+function confirmImpact(n,moved){
  if(n||moved){modal.querySelector('footer').insertAdjacentHTML('afterbegin','<label class="row" style="width:100%"><input type="checkbox" id="ack">'+(n?'삭제 '+n+'건':'')+(n&&moved?' 및 ':'')+(moved?'경로 변경':'')+'에 따른 영향을 확인했습니다.</label>');modal.querySelector('[data-a=apply]').disabled=true}
  if($('ack'))$('ack').focus({preventScroll:true});else modal.querySelector('[data-a=apply]').focus({preventScroll:true})
 }
 async function apply(){
  if($('ack')&&!$('ack').checked)return
- const data=await call(root()+'apply',payload());saved=data;rows=clone(data.endpoints);undo=[];modal.close();render();focusField();toast('리비전 '+data.revision+'에 반영했습니다.')
+ const preview=wizard?.preview
+ const data=await call(root()+'apply',preview?.body||payload())
+ saved=data;rows=clone(data.endpoints);undo=[]
+ if(preview){
+  const target=wizard.draft.pairs.find(v=>v.kind!=='delete'&&selectedChanges(wizard.draft,v).length)
+  current=target?.next.id||rows.find(e=>e.id===current)?.id||rows[0]?.id||''
+  resetView();overviewQuery=overviewMethod='';emptyOnly=false
+ }
+ modal.close();render();focusField();toast('리비전 '+data.revision+'에 반영했습니다.')
 }
 function docs(tab='contract'){
  const paths=Object.entries(spec.paths).flatMap(([p,m])=>Object.entries(m).map(([method,operation])=>'<div class="item">'+pill(method.toUpperCase())+' <code class="break">'+esc(p)+'</code><div>'+esc(operation.summary)+'</div></div>')).join('')
@@ -3387,6 +3748,11 @@ async function action(a,k){
  case 'draftEndpoint':case 'draftField':case 'draftAdd':beginCandidateEdit(a,k);break
  case 'completeFields':completeFields();break
  case 'scope':if(Boolean(Number(k))!==wizard.advanced)toggleScope();break
+ case 'specFilter':
+  wizard.draft.filter=k;renderComparison()
+  modal.querySelector('[data-a=specFilter][aria-pressed=true]').focus({preventScroll:true});break
+ case 'specReview':return reviewSpec()
+ case 'backCompare':return backCompare()
  case 'inspectDraft':inspectDraft(Number(k));break
  case 'registerNow':return registerNow()
  case 'stageImport':stageImport();break
@@ -3411,7 +3777,7 @@ async function action(a,k){
  case 'api':docs();break
  case 'docs':docs(k);break
  case 'copyReq':return copy(str(payload()))
- case 'draft':download(service+'-revision-'+saved.revision+'.json',str(payload()));break
+ case 'draft':download(service+'-revision-'+saved.revision+'.json',str(wizard?.preview?.body||payload()));break
  case 'spec':download('openapi.json',str(spec));break
  case 'reload':if(pending.length||parked.size)throw Error('다른 서비스를 포함한 미반영 초안이 있습니다.');location.reload();break
  }
@@ -3427,10 +3793,10 @@ document.addEventListener('click',async event=>{
  }
  try{
  if(['pickService','existingService','saveService'].includes(a))busy=true
- if(['apply','review','registerNow'].includes(a)){busy=true;b.disabled=true;b.textContent='처리 중…'}
+ if(['apply','review','registerNow','specReview'].includes(a)){busy=true;b.disabled=true;b.textContent='처리 중…'}
  await action(a,k)
  }catch(e){fail(e)}
- finally{busy=false;if(b&&b.isConnected&&['apply','review','registerNow'].includes(a)){b.disabled=false;b.textContent=b.title}}
+ finally{busy=false;if(b&&b.isConnected&&['apply','review','registerNow','specReview'].includes(a)){b.disabled=false;b.textContent=b.title}}
 })
 document.addEventListener('input',e=>{
  const t=e.target
@@ -3472,7 +3838,16 @@ document.addEventListener('change',async e=>{
  if(t.id==='variant'){variant=v;fold.clear();table()}
  if(t.id==='fl')updateParents()
  if(t.id==='file')await readFile(t.files)
- if(t.id==='prune'){wizard.draft.prune=t.checked;drawDraft();$('prune').focus()}
+ if(t.dataset.part)return changePart(t)
+ if(wizard?.draft?.spec&&(t.classList.contains('pick')||t.id==='all')){
+  const d=wizard.draft
+  const ids=new Set(t.id==='all'?specSelectable().map(v=>v.x.id):[v])
+  for(const id of ids)t.checked?d.selected.add(id):d.selected.delete(id)
+  if(t.id==='all')modal.querySelectorAll('.pick:enabled').forEach(c=>{if(ids.has(c.value))c.checked=t.checked})
+  if(ids.has(d.pairs[d.focusIndex]?.x.id))compareBox(d.pairs[d.focusIndex])
+  specSelection()
+  return
+ }
  if(t.classList.contains('pick')){const chosen=wizard.draft.selected;t.checked?chosen.add(v):chosen.delete(v);selection()}
  if(t.id==='all'){
   const chosen=wizard.draft.selected
@@ -3600,7 +3975,8 @@ function keyboard(e){
 document.addEventListener('keydown',keyboard)
 modal.addEventListener('close',()=>{if(!modal.open){if(['#quick','#examples'].includes(location.hash.split('/')[0])){try{history.replaceState(null,'',location.href.split('#')[0])}catch{}}document.body.append($('toast'));modal.replaceChildren();clearEdits();wizard=null;many=[]}})
 modal.addEventListener('cancel',e=>{
- if(busy||wizard?.editing)e.preventDefault()
+ if(busy||wizard?.editing||wizard?.preview)e.preventDefault()
+ if(!busy&&wizard?.preview)return backCompare()
  if(!busy&&wizard?.editing)finishCandidateEdit()
 })
 function setSource(t,s){

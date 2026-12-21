@@ -7,7 +7,7 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
 const script = html.split('<script>')[1].split('</script>')[0]
 const boundary = script.indexOf("const modal=$('modal')")
 assert.ok(boundary > 0)
-const api = new Function(script.slice(0, boundary) + '\nreturn {parseMethodPath,parseRouteBatch,looksLikeRouteBatch,batchReady,key,validate,evaluate,fieldsWithParams,field,registrationPlan,newRegistration,mergeEndpoint,parseSpec,endpointDraft,draftPairs,controllerSamples,registrationPairs,quickPayload,checkQuickChanges,canRegisterNow,draftSelection,needsReview,updateCandidate}')()
+const api = new Function(script.slice(0, boundary) + '\nreturn {parseMethodPath,parseRouteBatch,looksLikeRouteBatch,batchReady,key,validate,evaluate,fieldsWithParams,field,registrationPlan,newRegistration,mergeEndpoint,parseSpec,endpointDraft,draftPairs,controllerSamples,registrationPairs,quickPayload,checkQuickChanges,canRegisterNow,draftSelection,needsReview,updateCandidate,proposedRows,reviewPayload,groupChanges,togglePart}')()
 const parse = (text, rows = []) => api.parseRouteBatch(text, rows)
 const fresh = items => items.filter(api.batchReady).map(item => item.ep)
 
@@ -271,4 +271,120 @@ test('한 줄 편집은 기존 메서드를 보존하고 명시한 메서드만 
 test('등록 화면은 한글 모드 이름을 사용하고 메서드 선택기를 만들지 않는다', () => {
   assert.match(html, /고급 등록/)
   assert.doesNotMatch(html, /Advanced|select\('(wm|em)'/)
+})
+
+function compareSpec(base,paths,extra={openapi:'3.0.3'}){
+  const d=draft(JSON.stringify({...extra,paths}),base)
+  d.base=base
+  d.selected=api.draftSelection(d)
+  d.pairs=api.registrationPairs(d,base)
+  return d
+}
+const operationWith=properties=>({get:{summary:'목록',responses:{200:{description:'ok',content:{'application/json':{schema:{type:'object',properties}}}}}}})
+
+test('부분 명세에서 추가·변경·동일·삭제 후보를 구분하고 제외한 내용은 검토에 나타나지 않는다',()=>{
+  const base=compareSpec([],{
+    '/a':operationWith({id:{type:'integer'},note:{type:'string'}}),
+    '/b':operationWith({name:{type:'string'}}),
+    '/c':operationWith({code:{type:'string'}})
+  }).rows
+  base[0].fields[0].sensitive=true
+  const original=structuredClone(base)
+  const d=compareSpec(base,{
+    '/a':operationWith({id:{type:'string'},page:{type:'integer'}}),
+    '/b':operationWith({name:{type:'string'}}),
+    '/new':operationWith({label:{type:'string'}})
+  })
+  const [edit,same,added,gone]=d.pairs
+  assert.deepEqual(d.pairs.map(v=>v.kind),['update','same','create','delete'])
+  const saved={revision:9,endpoints:base}
+  assert.deepEqual(api.reviewPayload(saved,api.proposedRows(d)).deleteIds,[])
+  assert.equal(api.proposedRows(d)[0].fields[0].sensitive,true)
+  assert.equal(api.proposedRows(d)[0].fields[0].id,base[0].fields[0].id)
+  d.selected.delete(added.x.id)
+  api.togglePart(d,edit,edit.diff.find(c=>c.kind==='create'),false)
+  const after=api.proposedRows(d)
+  assert.deepEqual(after[1],same.p)
+  assert.equal(after[0].fields.length,2)
+  const diff=api.evaluate(saved,api.reviewPayload(saved,after))
+  assert.equal(diff.length,1)
+  assert.equal(diff[0].before.type,'integer')
+  assert.equal(diff[0].after.type,'string')
+  assert.equal(api.groupChanges(diff)[0].kind,'update')
+  d.selected.delete(edit.x.id)
+  assert.deepEqual(api.proposedRows(d),original)
+  d.selected.add(gone.x.id)
+  const payload=api.reviewPayload(saved,api.proposedRows(d))
+  assert.deepEqual(payload.deleteIds,[base[2].id,base[2].fields[0].id])
+  assert.deepEqual(api.groupChanges(api.evaluate(saved,payload)).map(g=>g.kind),['delete'])
+  assert.deepEqual(base,original)
+})
+
+test('누락된 상위 필드 삭제와 하위 필드 복구는 동일 응답 범위에만 연동한다',()=>{
+  const profile={type:'object',properties:{name:{type:'string'},phone:{type:'string'}}}
+  const base=compareSpec([],{'/m':operationWith({profile})}).rows
+  const d=compareSpec(base,{'/m':operationWith({})})
+  const pair=d.pairs[0]
+  assert.equal(pair.kind,'update')
+  assert.deepEqual(api.proposedRows(d),base)
+  const select=(pointer,on)=>api.togglePart(d,pair,pair.diff.find(c=>c.before.pointer===pointer),on)
+  select('/profile',true)
+  assert.equal(api.proposedRows(d)[0].fields.length,0)
+  select('/profile/name',false)
+  const result=api.proposedRows(d)
+  assert.deepEqual(result[0].fields.map(f=>f.pointer),['/profile','/profile/name'])
+  assert.deepEqual(api.reviewPayload({revision:1,endpoints:base},result).deleteIds,[base[0].fields[2].id])
+})
+
+test('신규 객체 제외와 자식 선택, 엔드포인트 정보만 제외',()=>{
+  const base=fresh(parse('GET /m # 기존 목록'))
+  const profile={type:'object',properties:{name:{type:'string'},phone:{type:'string'}}}
+  const d=compareSpec(base,{'/m':operationWith({profile})}),pair=d.pairs[0]
+  api.togglePart(d,pair,pair.diff.find(c=>c.kind==='update'),false)
+  api.togglePart(d,pair,pair.diff.find(c=>c.after.pointer==='/profile'),false)
+  assert.deepEqual(api.proposedRows(d),base)
+  api.togglePart(d,pair,pair.diff.find(c=>c.after.pointer==='/profile/name'),true)
+  const after=api.proposedRows(d)
+  assert.equal(after[0].summary,'기존 목록')
+  assert.deepEqual(after[0].fields.map(f=>f.pointer),['/profile','/profile/name'])
+})
+
+test('Swagger 빈 paths는 삭제만 제안하고 변수명 충돌은 중복 삭제로 표시하지 않는다',()=>{
+  const base=fresh(parse('GET /members/{id}'))
+  const d=compareSpec(base,{},{swagger:'2.0'})
+  assert.deepEqual(api.proposedRows(d),base)
+  d.selected.add(d.pairs[0].x.id)
+  assert.deepEqual(api.proposedRows(d),[])
+  const conflict=compareSpec(base,{'/members/{uid}':{get:{responses:{200:{description:'ok'}}}}},{swagger:'2.0'})
+  assert.deepEqual(conflict.pairs.map(v=>v.kind),['conflict'])
+  assert.deepEqual(api.proposedRows(conflict),base)
+})
+
+test('기존 초안까지 포함한 최종 검토와 삭제 ID, 리비전 일치 검증',()=>{
+  const base=compareSpec([],{'/a':operationWith({id:{type:'integer'}})}).rows
+  const saved={revision:3,endpoints:base}
+  const pending=[...base,...fresh(parse('GET /draft'))]
+  const d=compareSpec(pending,{'/a':operationWith({})})
+  const pair=d.pairs[0]
+  api.togglePart(d,pair,pair.diff[0],true)
+  const body=api.reviewPayload(saved,api.proposedRows(d))
+  assert.deepEqual(api.evaluate(saved,body).map(c=>c.kind),['create','delete'])
+  assert.throws(()=>api.evaluate(saved,{...body,deleteIds:[]}),/삭제 대상/)
+  assert.throws(()=>api.evaluate({...saved,revision:4},body),/다른 변경/)
+})
+
+test('필드만 삭제하면 기존 경로의 변경 1건이고 경로 삭제는 0건이다',()=>{
+  const base=compareSpec([],{'/orders':operationWith({qty:{type:'integer'}})}).rows
+  const d=compareSpec(base,{'/orders':operationWith({})})
+  assert.deepEqual(d.pairs.map(p=>p.kind),['update'])
+  const pair=d.pairs[0]
+  api.togglePart(d,pair,pair.diff[0],true)
+  const saved={revision:2,endpoints:base}
+  const after=api.proposedRows(d)
+  const result=api.evaluate(saved,api.reviewPayload(saved,after))
+  assert.deepEqual(result.map(c=>c.kind),['delete'])
+  assert.equal(result[0].before.endpointId,base[0].id)
+  assert.deepEqual(api.groupChanges(result).map(g=>g.kind),['update'])
+  assert.equal(after[0].id,base[0].id)
+  assert.equal(after[0].fields.length,0)
 })
