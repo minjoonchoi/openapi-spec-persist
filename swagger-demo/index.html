@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Swagger 화면 복사 연습 · 회원 API</title>
+<style>
+body{font:16px/1.6 system-ui,sans-serif;color:#253044;margin:6vh auto;max-width:820px;padding:0 16px}
+h1{font-size:1.6rem}section{border:1px solid #ccd4de;border-radius:10px;padding:18px;margin:14px 0}header{display:flex;gap:12px;align-items:center;flex-wrap:wrap}b{font:700 14px monospace;color:#076650;background:#d6f5e8;padding:6px 10px;border-radius:5px}
+code{font-size:15px;font-weight:600}pre{white-space:pre-wrap;padding:16px;background:#f3f5f8;border-radius:8px}small{color:#667085}
+</style>
+<h1>회원 API</h1>
+<p>OAS 3.0 · Swagger UI 형식의 테스트 페이지</p>
+<p>전체 선택 후 복사하여 등록 창에 붙여넣거나 이 페이지의 주소로 명세를 조회하세요.</p>
+<a href="openapi.json">JSON 명세 열기</a>
+<h2>member-controller</h2>
+<section class="opblock">
+<header><b class="opblock-summary-method">GET</b> <code class="opblock-summary-path">/v1/members</code> <span class="opblock-summary-description">활성 회원 조회</span></header>
+<h3>Responses</h3><table><tr class="response"><td class="response-col_status">200</td><td>Example Value<pre>{"items":[{"id":1,"grade":"GOLD"}]}</pre></td></tr></table>
+</section>
+<section class="opblock">
+<header><b class="opblock-summary-method">POST</b> <code class="opblock-summary-path">/v1/invitations</code> <span class="opblock-summary-description">회원 초대</span></header>
+<div class="opblock-section-request-body"><h3>Request body</h3>Example Value<pre>{"email":"user@example.com","teamId":7}</pre></div>
+<h3>Responses</h3><table><tr class="response"><td class="response-col_status">201</td><td>Example Value<pre>{"invitationId":1}</pre></td></tr></table>
+</section>
+<script type="text/plain">SwaggerUIBundle({url: "./openapi.json"})</script>
+</html>

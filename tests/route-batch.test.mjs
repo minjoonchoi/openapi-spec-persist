@@ -7,7 +7,7 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
 const script = html.split('<script>')[1].split('</script>')[0]
 const boundary = script.indexOf("const modal=$('modal')")
 assert.ok(boundary > 0)
-const api = new Function(script.slice(0, boundary) + '\nreturn {parseMethodPath,parseRouteBatch,looksLikeRouteBatch,batchReady,key,validate,evaluate,fieldsWithParams,field,registrationPlan,newRegistration,mergeEndpoint,parseSpec,endpointDraft,draftPairs,controllerSamples,registrationPairs,quickPayload,checkQuickChanges,canRegisterNow,draftSelection,needsReview,updateCandidate,proposedRows,reviewPayload,groupChanges,togglePart}')()
+const api = new Function(script.slice(0, boundary) + '\nreturn {parseMethodPath,parseRouteBatch,looksLikeRouteBatch,batchReady,key,validate,evaluate,fieldsWithParams,field,registrationPlan,newRegistration,mergeEndpoint,parseSpec,endpointDraft,draftPairs,controllerSamples,registrationPairs,quickPayload,checkQuickChanges,canRegisterNow,draftSelection,needsReview,updateCandidate,proposedRows,reviewPayload,groupChanges,togglePart,swaggerCopySample,loadSwagger}')()
 const parse = (text, rows = []) => api.parseRouteBatch(text, rows)
 const fresh = items => items.filter(api.batchReady).map(item => item.ep)
 
@@ -387,4 +387,66 @@ test('필드만 삭제하면 기존 경로의 변경 1건이고 경로 삭제는
   assert.deepEqual(api.groupChanges(result).map(g=>g.kind),['update'])
   assert.equal(after[0].id,base[0].id)
   assert.equal(after[0].fields.length,0)
+})
+
+test('Swagger 전체 복사는 중복 경로를 합치고 요청·응답 예시와 경로 변수를 분리한다',()=>{
+ const d=draft(api.swaggerCopySample+'\nGET\n/v1/members\n회원 조회')
+ assert.equal(d.partial,true)
+ assert.deepEqual(d.rows.map(api.key),['GET /v1/members','POST /v1/invitations','DELETE /v1/invitations/{id}'])
+ assert.ok(d.rows[0].fields.some(f=>f.location==='query'&&f.pointer==='/page'&&f.type==='integer'))
+ assert.ok(d.rows[0].fields.some(f=>f.pointer==='/items/*/grade'&&f.status==='200'))
+ assert.deepEqual(d.rows[1].fields.map(f=>[f.pointer,f.direction,f.status]),[['/email','request',''],['/teamId','request',''],['/invitationId','response','201']])
+ assert.equal(d.rows[2].fields[0].required,true)
+ assert.equal(d.rows[2].fields[0].location,'path')
+})
+test('부분 화면 복사본은 빠진 경로와 기존 필드의 타입, ID, 필수 및 민감 상태를 유지한다',()=>{
+ const base=compareSpec([],{'/members':operationWith({id:{type:'integer'},email:{type:'string'}}),'/other':operationWith({})}).rows
+ Object.assign(base[0].fields[0],{sensitive:true,required:true})
+ const d=draft('Swagger UI\nGET /members\n회원 목록\nResponses\n200\nExample Value\n{\n"id":"1","name":"test"\n}',base)
+ d.base=base;d.pairs=api.registrationPairs(d,base);d.selected=api.draftSelection(d)
+ assert.deepEqual(d.pairs.map(v=>v.kind),['update'])
+ const next=api.proposedRows(d)
+ assert.deepEqual(next[1],base[1])
+ assert.deepEqual(next[0].fields.slice(0,2),base[0].fields)
+ assert.equal(next[0].fields[2].pointer,'/name')
+ assert.deepEqual(api.reviewPayload({revision:1,endpoints:base},next).deleteIds,[])
+})
+test('화면 헤더가 없는 복사본과 수동 경로, 실행 결과를 구분한다',()=>{
+ assert.equal(draft('GET /orders\n주문 조회\nPOST /orders\n주문 생성').partial,true)
+ assert.equal(draft('GET /orders # 주문 조회\nPOST /orders').version,'경로 목록')
+ const d=draft('Swagger UI\nGET\n/orders 주문 조회\nResponses\n200\nServer response\nResponse body\n{"token":"secret"}')
+ assert.equal(d.rows[0].summary,'주문 조회')
+ assert.equal(d.rows[0].fields.length,0)
+})
+const remote=(files,visited=[])=>async(url,options)=>{
+ assert.equal(options.credentials,'same-origin')
+ visited.push(url)
+ return new Response(files[url]||'missing',{status:files[url]?200:404})
+}
+test('URL 예시의 HTML 설정을 읽어 상대 경로에서 실제 명세를 찾는다',async()=>{
+ const base='https://example.test/swagger-demo/'
+ const read=name=>readFileSync(new URL('../swagger-demo/'+name,import.meta.url),'utf8')
+ const source=await api.loadSwagger(base+'index.html#/users',undefined,remote({[base+'index.html']:read('index.html'),[base+'openapi.json']:read('openapi.json')}))
+ assert.deepEqual(draft(source.text).rows.map(api.key),['GET /v1/members','POST /v1/invitations'])
+})
+test('Swagger 초기화 스크립트와 configUrl을 따라가고 복수 그룹은 선택 전에 요청하지 않는다',async()=>{
+ const base='https://example.test',visited=[]
+ const files={
+  [base+'/ui/']:'<script src="./swagger-initializer.js"></script>',
+  [base+'/ui/swagger-initializer.js']:'SwaggerUIBundle({url:"/unused",configUrl:"/config"})',
+  [base+'/config']:JSON.stringify({urls:[{name:'주문',url:'/orders.json'},{name:'회원',url:'/members.json'}]})
+ }
+ const result=await api.loadSwagger(base+'/ui/',undefined,remote(files,visited))
+ assert.deepEqual(result.groups,[{name:'주문',url:base+'/orders.json'},{name:'회원',url:base+'/members.json'}])
+ assert.equal(visited.length,3)
+})
+test('직접 JSON 주소, 잘못된 주소, 순환 설정, 다른 출처와 접근 실패를 구분한다',async()=>{
+ const url='https://example.test/api-docs'
+ const json=JSON.stringify({swagger:'2.0',paths:{'/orders':{get:{responses:{200:{description:'ok'}}}}}})
+ assert.equal((await api.loadSwagger(url,undefined,remote({[url]:json}))).text,json)
+ await assert.rejects(api.loadSwagger('file:///tmp/test',undefined,remote({})),/HTTPS/)
+ await assert.rejects(api.loadSwagger(url,undefined,remote({[url]:'{"url":"/api-docs"}'})),/반복/)
+ await assert.rejects(api.loadSwagger(url,undefined,remote({[url]:'{"url":"https://other.test/api"}'})),/다른 출처/)
+ await assert.rejects(api.loadSwagger(url,undefined,remote({})),/404/)
+ await assert.rejects(api.loadSwagger(url,undefined,async()=>{throw new TypeError()}),/CORS/)
 })

@@ -693,6 +693,14 @@ dialog.comparing{width:min(1190px,97vw)}
  .comparing #fieldPeek section,.finalGroup{padding-inline:8px}
  .specFinal .inside{padding:12px}
 }
+#swaggerTools{border-top:1px solid var(--line);padding-top:10px;font-size:.875rem;gap:8px}
+#swaggerTools[hidden],#urlInfo:empty{display:none}
+#swaggerTools button{height:34px;background:#f4f5fa;padding-inline:10px;font-size:.8125rem}
+#swaggerTools button:hover{background:#eceafd;color:var(--brand)}
+#urlInfo{display:grid;gap:8px;background:#f6f7fb;padding:12px;border-radius:9px}
+#urlInfo a{color:var(--brand);font-weight:600}
+#urlInfo .urlGroup{white-space:normal;height:auto;text-align:left;justify-content:space-between;padding:10px 12px;overflow-wrap:anywhere}
+@media(max-width:600px){#swaggerTools small{flex-basis:70%}#swaggerTools button{flex:1}.wizard footer:has([data-a=asRoute]) .push{display:none}}
 </style></head>
 <body><header><div class="top" id="top"></div></header><main><div id="catalog" hidden><aside class="panel" id="directory"></aside><section class="panel" id="overview"></section></div><div class="titlebar" id="title"></div><div class="workspace" id="workspace"><aside class="panel sidebar" id="list"></aside><section id="detail" class="panel detail"></section></div></main><div id="dock"></div><dialog id="modal" aria-labelledby="dialogTitle"></dialog><div id="toast" hidden role="status"></div>
 <script>
@@ -1447,6 +1455,196 @@ function parseRouteBatch(source,existing,defaultMethod){
 }
 function batchReady(item){return item.ep&&!item.skip&&!item.error}
 // One source classifier for typed input, clipboard text, examples and JSON files.
+const swaggerCopySample=[
+ '회원 API','OAS 3.0','member-controller',
+ 'GET','/v1/members','활성 회원 조회','Parameters','Name Description',
+ 'page','integer','(query)','Responses','Code Description Links','200','OK','application/json','Example Value','Schema',
+ '{"items":[{"id":1,"name":"회원","grade":"GOLD"}]}',
+ 'POST /v1/invitations 회원 초대','Request body','application/json','Example Value','Schema',
+ '{"email":"user@example.com","teamId":7}','Responses','201','application/json','Example Value','{"invitationId":1}',
+ 'DELETE','/v1/invitations/{id}','초대 취소','Schemas'
+].join('\n')
+const isSwaggerAddress=text=>/^https?:\/\/[^\s]+$/i.test(text.trim())
+const screenVerb=/^(GET|POST|PUT|DELETE|PATCH|HEAD|TRACE|OPTIONS|QUERY)(?:\s+(\/[^\s?#]*)(?:\s+(.+))?)?$/i
+const screenHeading=/^(?:parameters?|responses?|request body|schemas?|models?|example value|response class|implementation notes|try it out|no parameters|execute|cancel|clear|links|media type|response messages|request url|server response|curl|expand operations|collapse operations|show\/hide|[1-5]\d\d|default)(?:\s|$)/i
+function screenInput(text){
+ if(!text.includes('\n')||/^(?:[{\[]|curl\s|@)/i.test(text.trimStart()))return false
+ const pair=/^[ \t]*(?:GET|POST|PUT|DELETE|PATCH|HEAD|TRACE|OPTIONS|QUERY)[ \t]*(?:\r?\n\s*|[ \t]+)\/[^\s?#]*/im
+ return pair.test(text)&&(/^(?:get|post|put|delete|patch|head|trace|options|query)[ \t]*\r?\n\s*\//im.test(text)||
+  /^(?:swagger(?: ui)?|OAS [23]|parameters|request body|responses|schemas|models|try it out|example value|[\w.-]+-controller)\b/im.test(text)||
+  !/\sHTTP\/\d/i.test(text)&&text.split(/\r?\n/).some((line,i,lines)=>{
+   const m=screenVerb.exec(line.trim())
+   if(!m?.[2])return false
+   const following=(lines[i+1]||'').trim()
+   return m[3]?!m[3].startsWith('#'):!!following&&!screenVerb.test(following)&&!/^[#/@{[]/.test(following)&&!/^[a-z]+[ \t]+\//i.test(following)
+  }))
+}
+function screenFields(lines,ep,warnings){
+ const fields=new Map()
+ const add=f=>fields.set(fieldKey(f),f)
+ let area='',status='',media='',example=false
+ for(let i=0;i<lines.length;i++){
+  const s=lines[i]
+  if(/^parameters?\b/i.test(s)){area='params';example=false;continue}
+  if(/^request body\b/i.test(s)){area='request';media='';example=false;continue}
+  if(/^responses?\s*$|^response messages/i.test(s)){area='response';status='';media='';example=false;continue}
+  if(/^(?:curl|request url|server response|response body|response headers|execute|schemas|models)\b/i.test(s)){area='';example=false;continue}
+  if(area==='params'){
+   const m=s.match(/^(?:([\w.-]+)\s*\*?\s+)?(?:(string|integer|number|boolean|array|object)(?:\([^)]*\))?\s*)?\((path|query|header|cookie|formData)\)$/i)
+   if(!m)continue
+   const typeAt=/^(string|integer|number|boolean|array|object)\b/i.exec(lines[i-1]||'')
+   let j=i-(typeAt?2:1)
+   const required=/^(?:\*\s*)?required$|^\*$/i.test(lines[j]||'')
+   if(required)j--
+   const label=m[1]||lines[j]||''
+   const name=label.replace(/\s*\*+\s*(?:required)?$/i,'').trim()
+   if(!/^[\w.[\]-]+$/.test(name)||/^(?:description|parameters|required)$/i.test(name))continue
+   const location=m[3].toLowerCase()==='formdata'?'formData':m[3].toLowerCase()
+   if(location==='path'&&!ep.path.includes('{'+name+'}'))continue
+   add(field({direction:'request',location,status:'',media:'',pointer:'/'+encode(name),type:(m[2]||typeAt?.[1]||'any').toLowerCase(),required:location==='path'||required||label.includes('*')||s.includes('*')}))
+   continue
+  }
+  if(!['request','response'].includes(area))continue
+  const code=s.match(/^([1-5]\d\d|default)(?:\s|$)/i)
+  if(area==='response'&&code){status=code[1].toLowerCase();example=/example value/i.test(s);media='';continue}
+  if(/^[\w.-]+\/[\w.+-]+$/.test(s)){media=s;continue}
+  if(/^example value\b|^example\s*$/i.test(s)){example=true;continue}
+  if(!example||!/^[[{]/.test(s)||area==='response'&&!status)continue
+  example=false
+  if(media&&!/json$/i.test(media))continue
+  let depth=0,quoted=false,escapeNext=false,j=i
+  for(;j<lines.length;j++){
+   for(const ch of lines[j]){
+    if(escapeNext){escapeNext=false;continue}
+    if(quoted&&ch==='\\'){escapeNext=true;continue}
+    if(ch==='"')quoted=!quoted
+    else if(!quoted)depth+=ch==='{'||ch==='['?1:ch==='}'||ch===']'?-1:0
+   }
+   if(depth<=0)break
+  }
+  try{
+   const json=lines.slice(i,j+1).join('\n')
+   JSON.parse(json)
+   for(const f of quickFields(json,area,'body',status,media||'application/json'))add(f)
+  }catch{warnings.push(key(ep)+' · 읽을 수 없는 JSON 예시를 건너뛰었습니다.')}
+  i=j
+ }
+ return [...fields.values()]
+}
+function screenDraft(text,existing){
+ const lines=text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)
+ const ops=[],warnings=[],byRoute=new Map(),known=new Map(existing.map(e=>[key(e),e]))
+ for(let i=0;i<lines.length;i++){
+  const m=screenVerb.exec(lines[i])
+  if(!m)continue
+  const nextPath=!m[2]&&lines[i+1]?.match(/^(\/\S*)(?:\s+(.+))?$/)
+  const path=m[2]||nextPath?.[1]
+  if(!/^\/(?!\/)[^\s?#]*$/.test(path))continue
+  const start=i
+  if(!m[2])i++
+  const next=lines[i+1]||''
+  const name=m[3]||nextPath?.[2]||(!screenVerb.test(next)&&!screenHeading.test(next)&&!/(?:-controller|^https?:\/\/|^\/|^Authorize$)/i.test(next)?next:'')
+  const e=endpoint(m[1].toUpperCase(),normalizeManualPath(path),name.replace(/^#\s*/,''))
+  ops.push({e,start,body:i+1})
+ }
+ check(ops.length,'Swagger에서 메서드와 경로가 보이도록 펼친 뒤 복사하세요.')
+ for(const [idx,{e,body}] of ops.entries()){
+  const k=key(e),prior=known.get(k)
+  const out=byRoute.get(k)||e
+  if(!byRoute.has(k)){
+   out.tag=prior?.tag||manualTag(e.path)
+   out.operationId=prior?.operationId||''
+   out.summary=out.summary||prior?.summary||''
+   byRoute.set(k,out)
+  }
+  const seen=new Set([...(prior?.fields||[]),...out.fields].map(fieldKey))
+  for(const f of screenFields(lines.slice(body,ops[idx+1]?.start),e,warnings)){
+   if(!seen.has(fieldKey(f)))out.fields.push(f)
+  }
+ }
+ const rows=[...byRoute.values()]
+ for(const e of rows){
+  const existingEp=known.get(key(e))
+  if(existingEp?.fields.length)continue
+  if(e.fields.length)e.fields=fieldsWithParams(e,e.fields)
+  else for(const [,name] of e.path.matchAll(/{([^}]+)}/g))e.fields.push(field({direction:'request',location:'path',status:'',media:'',pointer:'/'+encode(name),required:true}))
+ }
+ const draft={rows,version:'Swagger 화면',title:'화면 복사본',spec:true,partial:true,warnings,skipped:[],missing:[],issues:[]}
+ validate(draftPairs(draft,existing,false).map(v=>v.next))
+ return draft
+}
+
+function swaggerAddress(raw,base){
+ let u
+ try{u=new URL(raw,base)}catch{throw Error('올바른 Swagger 주소를 입력하세요.')}
+ check(/^https?:$/.test(u.protocol)&&!u.username&&!u.password,'로그인 정보가 없는 HTTP 또는 HTTPS 주소를 입력하세요.')
+ u.hash=''
+ return u
+}
+function swaggerConfig(text){
+ // Read literal Swagger UI settings only. Never run remote scripts.
+ const config={}
+ for(const prop of ['configUrl','url']){
+  const match=text.match(new RegExp('(?:^|[,{\\s])["\\x27]?'+prop+'["\\x27]?\\s*:\\s*["\\x27]([^"\\x27\\r\\n]+)["\\x27]'))
+  if(match)config[prop]=match[1]
+ }
+ const group=text.match(/["']?urls["']?\s*:\s*\[([^\]]+)\]/)
+ if(group)config.urls=Array.from(group[1].matchAll(/\{([^{}]*)\}/g),m=>({
+  name:m[1].match(/["']?name["']?\s*:\s*["']([^"']+)/)?.[1],
+  url:m[1].match(/["']?url["']?\s*:\s*["']([^"']+)/)?.[1]
+ })).filter(v=>v.url)
+ return config
+}
+async function loadSwagger(raw,signal,read=fetch){
+ const start=swaggerAddress(raw)
+ let base=start,remaining=10000000
+ const seen=new Set()
+ async function get(url,kind='page'){
+  check(url.origin===start.origin,'다른 출처의 명세입니다. 해당 JSON 주소를 직접 입력하세요.')
+  check(!seen.has(url.href)&&seen.size<6,'명세 설정이 반복됩니다. JSON 주소를 직접 입력하세요.')
+  seen.add(url.href)
+  let response
+  try{response=await read(url.href,{signal,credentials:'same-origin',referrerPolicy:'no-referrer',cache:'no-store'})}
+  catch{throw Error('주소에 연결하지 못했습니다. 사내망, HTTPS 또는 브라우저의 CORS 허용 여부를 확인하세요.')}
+  check(response.ok,'HTTP '+response.status+' · '+([401,403].includes(response.status)?'접근 권한이 필요합니다.':'명세 주소를 확인하세요.'))
+  const actual=swaggerAddress(response.url||url.href)
+  check(actual.origin===start.origin,'다른 출처로 이동했습니다. 로그인 후 명세 주소를 직접 입력하세요.')
+  if(kind==='page')base=actual
+  const reader=response.body?.getReader(),decoder=new TextDecoder()
+  check(reader,'응답 본문이 없습니다.')
+  let text=''
+  while(true){
+   const {value,done}=await reader.read()
+   if(done)break
+   remaining-=value.byteLength
+   if(remaining<0){await reader.cancel();throw Error('응답 합계가 10 MB를 초과했습니다.')}
+   text+=decoder.decode(value,{stream:true})
+  }
+  text=(text+decoder.decode()).trim()
+  let config
+  if(text.startsWith('{')){
+   try{config=JSON.parse(text)}catch{throw Error('올바른 JSON 명세가 아닙니다.')}
+   if(config.openapi||config.swagger||config.swaggerVersion)return {text}
+  }else{
+   check(kind!=='spec','JSON 대신 다른 문서가 반환되었습니다. 로그인과 명세 주소를 확인하세요.')
+   const init=text.match(/<script\b[^>]*\bsrc=["']([^"']*swagger-initializer(?:\.min)?\.js(?:\?[^"']*)?)["']/i)
+   if(init)return get(swaggerAddress(init[1],base),'init')
+   check(/SwaggerUI(?:Bundle)?\s*\(/i.test(text),'Swagger UI 설정을 찾을 수 없습니다. JSON 주소를 직접 입력하거나 화면을 복사하세요.')
+   config=swaggerConfig(text)
+  }
+  if(kind==='page'&&config&&typeof config==='object'&&config.spec&&(config.spec.openapi||config.spec.swagger))return {text:JSON.stringify(config.spec)}
+  if(config.configUrl&&kind!=='config')return get(swaggerAddress(config.configUrl,base),'config')
+  if(Array.isArray(config.urls)&&config.urls.length){
+   const groups=config.urls.filter(g=>typeof g?.url==='string'&&g.url).map(g=>({name:String(g.name||g.url),url:swaggerAddress(g.url,base).href}))
+   check(groups.length&&groups.length<=200,'명세 그룹 주소를 확인하세요.')
+   if(groups.length>1)return {groups}
+   config.url=groups[0].url
+  }
+  if(typeof config.url==='string'&&config.url)return get(swaggerAddress(config.url,base),'spec')
+  throw Error('설정에서 JSON 주소를 찾지 못했습니다. 명세 주소를 직접 입력하거나 화면을 복사하세요.')
+ }
+ return get(start)
+}
 function endpointDraft(text,method,existing,files=[]){
  const source=stripFence(text)
  check(files.length||source,'경로, 코드 또는 JSON 명세를 입력하세요.')
@@ -1456,6 +1654,7 @@ function endpointDraft(text,method,existing,files=[]){
   return {...spec,spec:true,skipped:[],issues:[],missing:[]}
  }
  check(source.length<=200000,'20만 자 이하로 나누어 입력하세요.')
+ if(screenInput(source))return screenDraft(source,existing)
  const lines=source.split(/\r?\n/).map(line=>routeLine(line).route).filter(Boolean)
  const routes=lines.join('\n')
  // A request with a query string, URL or summary still needs the richer parser.
@@ -1491,7 +1690,7 @@ function registrationPairs(draft,existing){
  const seen=new Set()
  for(const v of pairs){
   if(v.p||v.conflict)seen.add((v.p||v.conflict).id)
-  if(v.p){
+  if(v.p&&!draft.partial){
    // Keep omitted fields available to the editor while comparing against the imported shape.
    const sourceKeys=new Set(v.x.fields.map(fieldKey))
    const omitted=new Map(v.p.fields.filter(f=>!sourceKeys.has(fieldKey(f))).map(f=>[f.id,f]))
@@ -1503,7 +1702,7 @@ function registrationPairs(draft,existing){
   }
   v.kind=v.conflict?'conflict':!v.p?'create':v.diff.length?'update':'same'
  }
- for(const p of existing)if(!seen.has(p.id)){
+ if(!draft.partial)for(const p of existing)if(!seen.has(p.id)){
   pairs.push({x:p,p,next:p,kind:'delete',diff:changes([p],[])})
  }
  return pairs
@@ -2147,17 +2346,99 @@ function wizardInputState(text){
  const w=wizard
  return answerRegistration(w.state,w.plan,w.task,{text,status:$('ws')?.value,location:$('wl')?.value},rows)
 }
+function clipboardSource(data){
+ const text=data.getData('text/plain'),html=data.getData('text/html')
+ if(!html||html.length>10000000||!html.includes('opblock-summary'))return text
+ // An inert template keeps copied markup out of the live document.
+ const template=document.createElement('template')
+ template.innerHTML=html
+ const ops=[]
+ for(const block of template.content.querySelectorAll('.opblock')){
+  const part=sel=>block.querySelector(sel)?.textContent.trim()||''
+  const method=part('.opblock-summary-method'),path=part('.opblock-summary-path').replace(/\s/g,'')
+  if(!methods.includes(method)||!path.startsWith('/'))continue
+  const lines=[method,path,part('.opblock-summary-description')]
+  for(const tr of block.querySelectorAll('tr[data-param-name][data-param-in]')){
+   const loc=tr.getAttribute('data-param-in')
+   if(!/^(query|header|path|cookie|formData)$/.test(loc))continue
+   lines.push('Parameters',tr.getAttribute('data-param-name')+(tr.querySelector('.required')?' *':''),tr.querySelector('.parameter__type')?.textContent||'','('+loc+')')
+  }
+  for(const section of block.querySelectorAll('.opblock-section-request-body, tr.response')){
+   const status=section.querySelector('.response-col_status')?.textContent.trim()
+   if(status)lines.push('Responses',status)
+   else if(section.matches('.opblock-section-request-body'))lines.push('Request body')
+   else continue
+   const pre=section.querySelector('pre')
+   if(pre)lines.push('Example Value',pre.textContent)
+  }
+  ops.push(lines.filter(Boolean).join('\n'))
+ }
+ return ops.length?'Swagger UI\n'+ops.join('\n'):text
+}
+function urlPanel(raw){
+ const w=wizard
+ w.live=false
+ if($('liveRoutes')){$('liveRoutes').hidden=true;$('liveRoutes').replaceChildren()}
+ $('swaggerTools').hidden=true
+ for(const b of modal.querySelectorAll('[data-a=sampleSource]'))b.hidden=true
+ $('wReport').textContent='Swagger UI 또는 JSON 주소 · Enter로 조회'
+ modal.querySelector('footer').innerHTML=cancel()+'<span class="push"></span>'+btn('asRoute','경로로 사용','','plain')+wButton('Next','명세 조회','primary')
+ try{
+  const url=swaggerAddress(raw)
+  $('urlInfo').innerHTML='<div class="row wrap"><small class="grow break">'+esc(url.host)+'에서 직접 읽습니다. 다른 출처의 로그인 쿠키는 전송하지 않습니다.</small><a href="'+esc(url.href)+'" target="_blank" rel="noreferrer noopener">원본 열기 ↗</a></div>'
+ }catch(err){$('urlInfo').textContent=err.message}
+}
+async function fetchSource(){
+ const area=$('wi'),w=wizard,raw=area.value.trim(),box=$('urlInfo')
+ if(w.loading)return
+ const ctl=w.loading=new AbortController(),timer=setTimeout(()=>ctl.abort(),15000)
+ const currentInput=()=>wizard===w&&modal.open&&area===$('wi')&&w.loading===ctl&&w.view==='start'
+ const button=modal.querySelector('[data-a=wizNext]')
+ button.disabled=true;button.textContent='조회 중…'
+ $('wReport').textContent='명세 주소와 설정을 확인하고 있습니다.'
+ try{
+  const result=await loadSwagger(raw,ctl.signal)
+  if(!currentInput())return
+  if(result.groups){
+   w.groups=result.groups
+   $('wReport').textContent='가져올 API 그룹을 선택하세요.'
+   box.innerHTML='<div class="stack">'+result.groups.map((g,i)=>'<button class="urlGroup" data-a="selectGroup" data-key="'+i+'"><b>'+esc(g.name)+'</b><small class="break">'+esc(new URL(g.url).origin+new URL(g.url).pathname)+'</small></button>').join('')+'</div>'
+   box.querySelector('button').focus()
+   return
+  }
+  const draft=endpointDraft(result.text,w.state.method,rows)
+  check(draft.spec,'JSON 명세를 확인하세요.')
+  rememberDraft(draft,[])
+  drawDraft()
+ }catch(e){
+  if(!currentInput())return
+  fail(ctl.signal.aborted?'조회 시간이 15초를 넘었습니다.':e)
+  urlPanel(raw)
+  $('wReport').textContent='명세를 가져오지 못했습니다.'
+  box.insertAdjacentHTML('beforeend','<div class="row wrap"><small class="grow">원본에서 목록을 전체 복사한 뒤 이 칸에 붙여넣거나 JSON 파일을 선택하세요.</small>'+btn('switchCopy','화면 복사로 전환')+'</div>')
+  area.select()
+ }finally{
+  clearTimeout(timer)
+  if(w.loading===ctl)w.loading=null
+  if(button.isConnected){button.disabled=false;button.textContent='명세 조회'}
+ }
+}
+function demoAddress(){
+ check(/^https?:$/.test(location.protocol),'주소 예시는 웹사이트에서 실행하세요.')
+ return new URL('swagger-demo/index.html',location.href).href
+}
+
 function acceptPaste(text){
  const input=$('wi')
  if(!input||!text.trim())return
  input.value=text;input.focus();if(wizard.view==='start')wizardPreview()
- if(wizard.live)return
+ if(wizard.live||wizard.view==='start'&&isSwaggerAddress(text))return
  wizardNext()
 }
 function wizardNext(){
  const w=wizard,source=$('wi').value
  try{
-  if(w.view==='start')return analyzeSource()
+  if(w.view==='start')return isSwaggerAddress(source)?fetchSource():analyzeSource()
   const state=wizardInputState(source)
   advanceWizard(state,w.route)
  }catch(e){
@@ -2174,6 +2455,11 @@ function wizardPreview(){
  renderGuide()
  if(wizard.view==='start'){
   wizard.loadId=null
+  wizard.loading?.abort();wizard.loading=null
+  $('urlInfo').replaceChildren()
+  $('swaggerTools').hidden=!!text
+  if(isSwaggerAddress(text))return urlPanel(text)
+  for(const b of modal.querySelectorAll('[data-a=sampleSource]'))b.hidden=false
   if(!wizard.advanced)return livePreview(text)
   sourceFooter(!!text)
   msg.textContent=text?shortcutMod+' + Enter로 필드 분석':'Spring · NestJS · FastAPI · cURL · HTTP'
@@ -2397,7 +2683,10 @@ function wizardKeys(e){
   if(k==='Enter'&&ctrl){e.preventDefault();modal.querySelector('footer .primary')?.click()}
   return true
  }
- if(wizard.view==='start'&&t.id==='wi'&&k==='Enter'&&!ctrl)return true
+ if(wizard.view==='start'&&t.id==='wi'&&k==='Enter'&&!ctrl){
+  if(!e.shiftKey&&isSwaggerAddress(t.value)){e.preventDefault();wizardNext()}
+  return true
+ }
  if(k==='Escape'){
   e.preventDefault()
   const opened=modal.querySelector('.wPick[open]')
@@ -2854,6 +3143,12 @@ function guideToggleButton(){
  return '<button id="guideToggle" type="button" class="link" data-a="guideToggle" aria-controls="pasteGuide">붙여넣기 예시</button>'
 }
 function guideFromHash(hash=location.hash){
+ if(!modal.open&&['#quick/swagger','#quick/url','#quick/copy'].includes(hash)){
+  quickForm('',{advanced:true,example:hash!=='#quick/swagger'})
+  if(hash==='#quick/url')acceptPaste(demoAddress())
+  if(hash==='#quick/copy')acceptPaste(swaggerCopySample)
+  return
+ }
  if(!modal.open&&hash==='#quick/compare'){
   quickForm(str(example),{advanced:true,example:true})
   return
@@ -3160,6 +3455,7 @@ function rememberDraft(draft,files){
 async function readFile(list){
  const files=Array.from(list),area=$('wi'),w=wizard
  if(!files.length||!area||w.view!=='start')return
+ w.loading?.abort();w.loading=null
  $('file').value=''
  check(files.reduce((n,f)=>n+f.size,0)<=10000000,'파일 합계를 10 MB 이하로 줄여 주세요.')
  const ticket=w.loadId=Symbol()
@@ -3213,15 +3509,16 @@ function drawSource(raw,ready=false){
  const paste=btn('wizPaste','클립보드 붙여넣기','clipboard-paste','icon')
  const primary=quick?
   '<div id="drop"><div class="row wrap routeTitle"><label class="grow" for="wi">경로 목록</label>'+btn('sampleSource','예시 넣기','','link','0')+paste+clear+'</div>'+
-  '<small class="sourceNote">경로 목록을 입력하거나 코드·JSON 명세를 붙여넣으세요. 코드와 명세는 필드까지 가져옵니다.</small><div class="routeInput">'+codeBox('wi','엔드포인트 원본',routeBatchSample)+'</div>'+
+  '<small class="sourceNote">경로 목록, 코드, JSON 명세, Swagger 화면 복사본 또는 URL을 붙여넣으세요.</small><div class="routeInput">'+codeBox('wi','엔드포인트 원본',routeBatchSample)+'</div>'+
   '<div class="row wrap routeHint"><small id="wReport" role="status" class="grow"></small>'+btn('chooseFile','JSON 파일','file-up','plain')+file+'</div></div><div id="liveRoutes" hidden></div>':
-  '<div class="wPrompt"><label for="wi">엔드포인트와 요청·응답 필드</label><small>컨트롤러와 DTO를 함께 붙여넣거나 명세 파일을 선택하세요. 빠진 필드는 초안에서 보완할 수 있습니다.</small></div>'+
-  '<div id="drop" class="sourceSplit"><div><div class="row sourceCaption"><b>코드 · JSON 원본</b><span class="push"></span>'+paste+clear+'</div>'+
+  '<div class="wPrompt"><label for="wi">엔드포인트와 요청·응답 필드</label><small>코드·JSON, Swagger 화면 복사본 또는 URL을 붙여넣거나 명세 파일을 선택하세요.</small></div>'+
+  '<div id="drop" class="sourceSplit"><div><div class="row sourceCaption"><b>원본 입력</b><span class="push"></span>'+paste+clear+'</div>'+
   codeBox('wi','엔드포인트 원본','@PostMapping("/orders")\nfun create(@RequestBody body: OrderRequest): OrderResponse\n\ndata class OrderRequest(val sku: String, val qty: Int)\ndata class OrderResponse(val id: Long)')+'</div>'+
   '<button type="button" data-a="chooseFile" class="fileZone">'+icon('cloud-upload')+'<strong>JSON 파일 선택</strong><span>또는 여기에 끌어 놓기</span><small>OpenAPI · Swagger<br>여러 파일 합계 10 MB</small></button>'+file+'</div>'+
   '<small id="wReport" role="status"></small>'+
   '<div class="row wrap sourceExamples"><small>예시</small>'+btn('sampleSource','컨트롤러 코드','','plain','1')+btn('sampleSource','JSON 명세','','plain','2')+'<span class="grow"></span>'+guideToggleButton()+'</div>'+guideBox()
- $('wizard').innerHTML=scopePanel()+primary
+ $('wizard').innerHTML=scopePanel()+primary+
+  '<div id="swaggerTools" class="row wrap"><b>Swagger</b><small class="grow">전체 선택 후 복사하거나 주소를 입력하세요.</small>'+btn('copyExample','화면 복사 예시','','plain')+btn('urlExample','URL 예시','','plain')+'</div><div id="urlInfo" role="status"></div>'
  $('wi').value=raw
  if(ready)renderRoutes()
  else wizardPreview()
@@ -3242,7 +3539,7 @@ function livePreview(text){
  w.live=false
  $('liveRoutes').hidden=true
  $('liveRoutes').replaceChildren()
- if(text&&text.length<=200000&&/^(?:#|(?:[a-z]+[ \t]+)?\/)/i.test(text)&&!/^\s*[^#\n]*\sHTTP\/\d/im.test(text)){
+ if(text&&text.length<=200000&&!isSwaggerAddress(text)&&/^(?:#|(?:[a-z]+[ \t]+)?\/)/i.test(text)&&!/^\s*[^#\n]*\sHTTP\/\d/im.test(text)){
   try{
    const draft=endpointDraft($('wi').value,w.state.method,rows)
    if(draft.version==='경로 목록'){
@@ -3284,7 +3581,7 @@ function renderComparison(){
  if(!d.visible.includes(d.focusIndex))d.focusIndex=d.visible.find(i=>selectedChanges(d,d.pairs[i]).length)??d.visible.find(i=>d.pairs[i].diff.length)??d.visible[0]
  const tabs=Object.entries(specLabels).map(([k,label])=>{
   const n=byKind(k).length
-  if(!n&&k==='conflict')return ''
+  if(!n&&(k==='conflict'||d.partial&&k==='delete'))return ''
   return '<button class="plain" data-a="specFilter" data-key="'+k+'" aria-pressed="'+(k===d.filter)+'" '+(n?'':'disabled')+'>'+label+' <b>'+n+'</b></button>'
  }).join('')
  const items=d.visible.map(i=>{
@@ -3297,7 +3594,7 @@ function renderComparison(){
  $('dialogTitle').textContent='명세 비교 및 수정'
  $('wizard').innerHTML='<div class="row wrap">'+badge(d.version)+'<strong class="break">'+esc(d.title)+'</strong><small class="push break">'+esc(serviceName(service))+' · 리비전 '+saved.revision+(pending.length?' + 기존 초안 포함':'')+'</small></div>'+
   '<div class="specFilters row wrap" role="group" aria-label="엔드포인트 비교 필터">'+tabs+'</div>'+
-  '<small>체크한 변경만 반영합니다. 필드만 달라진 경로는 변경으로 표시합니다. 삭제는 직접 선택해야 반영됩니다.</small>'+warning+
+  (d.partial?'<div class="notice">화면에 보이는 정보만 읽었습니다. 누락된 경로와 기존 필드는 유지합니다. 예시에서 추정한 새 필드의 타입과 필수 여부를 확인하세요.</div>':'<small>체크한 변경만 반영합니다. 필드만 달라진 경로는 변경으로 표시합니다. 삭제는 직접 선택해야 반영됩니다.</small>')+warning+
   '<div class="reviewSplit"><div class="draftList"><div class="draftHeader row wrap"><label class="row"><input type="checkbox" id="all">표시된 추가·변경 선택</label><small class="push">↑ ↓ 이동</small></div>'+items+'</div><section id="fieldPeek" aria-label="변경 내용 수정"></section></div><small id="selection" role="status"></small>'
  modal.querySelector('footer').innerHTML=btn('editSource',d.fileCount>1?'다시 입력':'원본 수정')+'<span class="push"></span>'+btn('specReview','최종 변경 검토','','primary')
  if(items)inspectDraft(d.focusIndex)
@@ -3734,6 +4031,16 @@ async function action(a,k){
  case 'deleteField':removeResource(k,true);break
  case 'deleteEndpoint':removeResource(k,false);break
  case 'chooseFile':$('file').click();break
+ case 'switchCopy':$('wi').value='';wizardPreview();$('wi').focus();break
+ case 'copyExample':wizard.example=true;acceptPaste(swaggerCopySample);break
+ case 'urlExample':wizard.example=true;acceptPaste(demoAddress());break
+ case 'asRoute':wizard.loading?.abort();wizard.loading=null;return analyzeSource()
+ case 'selectGroup':{
+  const area=$('wi'),next=wizard.groups[Number(k)].url,same=new URL(area.value.trim()).origin===new URL(next).origin
+  area.value=next;wizardPreview();area.focus()
+  if(same)return fetchSource()
+  break
+ }
  case 'sampleSource':
   if(!$('wi').value.trim()){
    wizard.example=true
@@ -3973,7 +4280,7 @@ function keyboard(e){
  })
 }
 document.addEventListener('keydown',keyboard)
-modal.addEventListener('close',()=>{if(!modal.open){if(['#quick','#examples'].includes(location.hash.split('/')[0])){try{history.replaceState(null,'',location.href.split('#')[0])}catch{}}document.body.append($('toast'));modal.replaceChildren();clearEdits();wizard=null;many=[]}})
+modal.addEventListener('close',()=>{if(!modal.open){wizard?.loading?.abort();if(['#quick','#examples'].includes(location.hash.split('/')[0])){try{history.replaceState(null,'',location.href.split('#')[0])}catch{}}document.body.append($('toast'));modal.replaceChildren();clearEdits();wizard=null;many=[]}})
 modal.addEventListener('cancel',e=>{
  if(busy||wizard?.editing||wizard?.preview)e.preventDefault()
  if(!busy&&wizard?.preview)return backCompare()
@@ -3989,13 +4296,13 @@ function setSource(t,s){
 }
 document.addEventListener('paste',async e=>{
  if(!online||busy)return
- const txt=e.clipboardData.getData('text/plain').trim()
+ const txt=(!modal.open&&!canType(e.target)||e.target.id==='wi'?clipboardSource(e.clipboardData):e.clipboardData.getData('text/plain')).trim()
  if(!modal.open&&isHome()&&!canType(e.target)){
   const item=e.target.closest('.svcRow')
   if(item&&item.dataset.key!==service||!item&&smallScreen()&&screen==='list'){
    e.preventDefault()
    if(!item)return toast('먼저 서비스를 선택하세요.')
-   if(!controllerLike(txt)&&!(/^#/.test(txt)&&/^(?:[a-z]+\s+)?\//im.test(txt))&&!/^(?:curl\s|[a-z]+\s+\S+\s+HTTP\/|(?:[a-z]+\s+)?(?:\/|https?:\/\/)|\{)/i.test(txt))return
+   if(!screenInput(txt)&&!controllerLike(txt)&&!(/^#/.test(txt)&&/^(?:[a-z]+\s+)?\//im.test(txt))&&!/^(?:curl\s|[a-z]+\s+\S+\s+HTTP\/|(?:[a-z]+\s+)?(?:\/|https?:\/\/)|\{)/i.test(txt))return
    busy=true
    try{
     await pickService(item.dataset.key)
@@ -4004,7 +4311,7 @@ document.addEventListener('paste',async e=>{
    return
   }
  }
- if(controllerLike(txt)&&(!modal.open&&!canType(e.target)||modal.open&&modal.classList.contains('guideOnly'))){
+ if((screenInput(txt)||controllerLike(txt))&&(!modal.open&&!canType(e.target)||modal.open&&modal.classList.contains('guideOnly'))){
   e.preventDefault();quickForm(txt);return
  }
  if(modal.open&&e.target.id==='wi'){
